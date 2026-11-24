@@ -1,0 +1,26 @@
+{
+  "name": "@route-sdk/server",
+  "version": "0.0.0",
+  "description": "Fetch-standard HTTP handler exposing capabilities to agents.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/core": "workspace:*"
+  }
+}

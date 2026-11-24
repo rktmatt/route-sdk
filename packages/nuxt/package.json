@@ -1,0 +1,45 @@
+{
+  "name": "@route-sdk/nuxt",
+  "version": "0.0.0",
+  "description": "Nuxt module for Route SDK.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./runtime/plugin": {
+      "types": "./dist/runtime/plugin.d.ts",
+      "default": "./dist/runtime/plugin.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/server": "workspace:*",
+    "@route-sdk/vue": "workspace:*",
+    "@route-sdk/client": "workspace:*",
+    "@nuxt/kit": "^4.7.0"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.0.0",
+    "@ui-sdk/vue": "^0.1.0-beta.16",
+    "@nuxt/schema": "^4.0.0"
+  },
+  "devDependencies": {
+    "nuxt": "^4.7.0",
+    "@nuxt/schema": "^4.7.0",
+    "@ui-sdk/vue": "^0.1.0-beta.16",
+    "@ui-sdk/core": "^0.1.0-beta.16",
+    "vue": "^3.5.46"
+  }
+}

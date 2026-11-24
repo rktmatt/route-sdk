@@ -1,0 +1,20 @@
+{
+  "name": "nuxt-account",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "prepare:nuxt": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.1",
+    "@route-sdk/core": "workspace:*",
+    "@route-sdk/nuxt": "workspace:*",
+    "@ui-sdk/core": "^0.1.0-beta.16",
+    "@ui-sdk/vue": "^0.1.0-beta.16",
+    "nuxt": "^4.7.0",
+    "vue": "^3.5.46",
+    "zod": "^4.6.7"
+  }
+}
