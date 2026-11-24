@@ -1,30 +1,253 @@
-import type { Capability } from "@route-sdk/core"
-
-export interface RouteHandlerOptions {
-  capabilities: Capability[]
-  /** Path prefix for session-aware endpoints. Defaults to `/_route`. */
-  basePath?: string
-}
-
-export type RouteHandler = (request: Request) => Promise<Response | undefined>
+import {
+  authorize,
+  buildManifest,
+  RouteError,
+  toManifestEntry,
+  type ActorKind,
+  type Capability,
+  type Manifest,
+  type ManifestEntry,
+  type Principal,
+  type StandardSchemaV1,
+} from "@route-sdk/core"
 
 export const MANIFEST_PATH = "/.well-known/agent-capabilities.json"
+export const DEFAULT_BASE_PATH = "/_route"
+export const ACTOR_HEADER = "route-actor"
+
+export interface ResolvedContext<Context = unknown> {
+  principal: Omit<Principal, "actor">
+  ctx: Context
+}
+
+export interface RouteHandlerOptions<Context = unknown> {
+  capabilities: readonly Capability[]
+  /** Path prefix for session-aware endpoints. Defaults to `/_route`. */
+  basePath?: string
+  /** Resolve the signed-in principal from the request (session cookie, etc.). Defaults to anonymous. */
+  context?: (request: Request) => ResolvedContext<Context> | Promise<ResolvedContext<Context>>
+  /** Extra origins accepted on mutating requests, e.g. behind a proxy. The request's own origin is always accepted. */
+  allowedOrigins?: readonly string[]
+  /** Idempotency-key replay window. `false` disables it. */
+  idempotency?: false | { ttlMs?: number; maxEntries?: number }
+  /** Called with unexpected handler errors. The caller only sees `internal_error`. */
+  onError?: (error: unknown, capability: Capability) => void
+}
+
+export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
+  /** Whether this handler owns `pathname`; lets hosts skip building a `Request` otherwise. */
+  matches(pathname: string): boolean
+}
+
+export type ActResponse =
+  | { status: "ok"; output: unknown }
+  | { status: "handoff"; reason: "user-owned" | "confirm"; capability: string; surfaces: ManifestEntry["surfaces"] }
+  | { status: "error"; error: { code: string; message: string; issues?: { message: string; path?: (string | number)[] }[] } }
+
+export interface DiscoverEntry extends ManifestEntry {
+  available: boolean
+  /** How a call by this actor would be handled. */
+  mode?: "execute" | "handoff"
+  reason?: string
+}
+
+const json = (body: unknown, status = 200, headers?: HeadersInit): Response =>
+  Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } })
+
+const fail = (status: number, code: string, message: string, extra?: object): Response =>
+  json({ status: "error", error: { code, message, ...extra } } satisfies ActResponse, status)
+
+class IdempotencyCache {
+  private entries = new Map<string, { capability: string; expires: number; response: Promise<[number, ActResponse]> }>()
+
+  constructor(
+    private ttlMs: number,
+    private maxEntries: number,
+  ) {}
+
+  run(key: string, capability: string, fn: () => Promise<[number, ActResponse]>): Promise<[number, ActResponse]> | "conflict" {
+    const now = Date.now()
+    const hit = this.entries.get(key)
+    if (hit && hit.expires > now) return hit.capability === capability ? hit.response : "conflict"
+
+    const response = fn()
+    this.entries.set(key, { capability, expires: now + this.ttlMs, response })
+    // Never cache server errors, so the caller can retry with the same key.
+    response.then(([status]) => {
+      if (status >= 500) this.entries.delete(key)
+    })
+    while (this.entries.size > this.maxEntries) {
+      const oldest = this.entries.keys().next().value
+      if (oldest === undefined) break
+      this.entries.delete(oldest)
+    }
+    return response
+  }
+}
+
+function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): { message: string; path?: (string | number)[] }[] {
+  // Messages and paths only: never echo the submitted values, which may be secret.
+  return issues.map((issue) => {
+    const path = issue.path?.map((segment) => {
+      const key = typeof segment === "object" ? segment.key : segment
+      return typeof key === "symbol" ? String(key) : key
+    })
+    return path?.length ? { message: issue.message, path } : { message: issue.message }
+  })
+}
 
 /**
  * Fetch-standard handler. Returns `undefined` for requests it does not own,
  * so hosts (Nitro, Hono, Next route handlers) can fall through.
  *
- * Phase 1 endpoints (docs/design/001 §4, §13):
- * - GET  /.well-known/agent-capabilities.json
- * - GET  /_route/capabilities?q=
- * - POST /_route/act
+ * - GET  /.well-known/agent-capabilities.json   public manifest
+ * - GET  {base}/capabilities?q=                 session-aware discovery
+ * - POST {base}/act                             run an action
+ * - POST {base}/query                           run a query
  */
-export function createRouteHandler(options: RouteHandlerOptions): RouteHandler {
-  const basePath = options.basePath ?? "/_route"
-
-  return async (request) => {
-    const { pathname } = new URL(request.url)
-    if (pathname !== MANIFEST_PATH && !pathname.startsWith(`${basePath}/`)) return undefined
-    return Response.json({ error: "not_implemented" }, { status: 501 })
+export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
+  const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
+  const manifest: Manifest = buildManifest(options.capabilities)
+  const manifestBody = JSON.stringify(manifest)
+  const byId = new Map<string, Capability>()
+  for (const capability of options.capabilities) {
+    const current = byId.get(capability.id)
+    if (!current || capability.version > current.version) byId.set(capability.id, capability)
   }
+  const idempotency =
+    options.idempotency === false
+      ? undefined
+      : new IdempotencyCache(options.idempotency?.ttlMs ?? 24 * 60 * 60 * 1000, options.idempotency?.maxEntries ?? 10_000)
+
+  const resolveContext = async (request: Request): Promise<ResolvedContext<Context>> =>
+    options.context ? await options.context(request) : { principal: { authenticated: false }, ctx: undefined as Context }
+
+  const readActor = (request: Request): ActorKind | undefined => {
+    const value = request.headers.get(ACTOR_HEADER)
+    return value === "user" || value === "agent" ? value : undefined
+  }
+
+  const sameOrigin = (request: Request, url: URL): boolean => {
+    const origin = request.headers.get("origin")
+    if (origin) return origin === url.origin || (options.allowedOrigins?.includes(origin) ?? false)
+    // Browsers always send Origin on POST; fall back to Fetch Metadata if a proxy stripped it.
+    return request.headers.get("sec-fetch-site") === "same-origin"
+  }
+
+  async function discover(request: Request, url: URL): Promise<Response> {
+    const actor = readActor(request) ?? "agent"
+    const q = url.searchParams.get("q")?.toLowerCase().trim()
+    const { principal: base } = await resolveContext(request)
+    const principal: Principal = { ...base, actor }
+
+    const entries: DiscoverEntry[] = []
+    for (const capability of byId.values()) {
+      if (capability.owner === "system") continue
+      if (q && !`${capability.id} ${capability.description}`.toLowerCase().includes(q)) continue
+      const decision = await authorize(capability, principal)
+      const entry = toManifestEntry(capability)
+      entries.push(
+        decision.type === "forbidden"
+          ? { ...entry, available: false, reason: decision.reason }
+          : { ...entry, available: true, mode: decision.type },
+      )
+    }
+    return json({ capabilities: entries })
+  }
+
+  async function run(request: Request, url: URL, kind: Capability["kind"]): Promise<Response> {
+    if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
+    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+      return fail(415, "unsupported_media_type", "Expected application/json.")
+    }
+    const actor = readActor(request)
+    if (!actor) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
+
+    let body: { capability?: unknown; input?: unknown; idempotencyKey?: unknown }
+    try {
+      body = await request.json()
+    } catch {
+      return fail(400, "invalid_json", "Request body is not valid JSON.")
+    }
+    if (typeof body !== "object" || body === null || typeof body.capability !== "string") {
+      return fail(400, "invalid_request", 'Expected { "capability": string, "input"?: unknown }.')
+    }
+    const capability = byId.get(body.capability)
+    if (!capability || capability.kind !== kind || capability.owner === "system") {
+      return fail(404, "unknown_capability", `No ${kind} named "${body.capability}".`)
+    }
+
+    const { principal: base, ctx } = await resolveContext(request)
+    const principal: Principal = { ...base, actor }
+
+    const execute = async (): Promise<[number, ActResponse]> => {
+      const decision = await authorize(capability, principal)
+      if (decision.type === "forbidden") {
+        return [403, { status: "error", error: { code: "forbidden", message: `Not allowed (${decision.reason}).` } }]
+      }
+      if (decision.type === "handoff") {
+        // Nothing runs: a human must perform this through one of its surfaces.
+        return [202, { status: "handoff", reason: decision.reason, capability: capability.id, surfaces: capability.surfaces ?? [] }]
+      }
+
+      const result = await capability.input["~standard"].validate(body.input ?? {})
+      if (result.issues) {
+        return [422, { status: "error", error: { code: "invalid_input", message: "Input failed validation.", issues: normalizeIssues(result.issues) } }]
+      }
+
+      try {
+        const output = await capability.handler(result.value, { principal, ctx })
+        return [200, { status: "ok", output: output ?? null }]
+      } catch (error) {
+        if (error instanceof RouteError) {
+          return [error.status, { status: "error", error: { code: error.code, message: error.message } }]
+        }
+        options.onError?.(error, capability)
+        return [500, { status: "error", error: { code: "internal_error", message: "The capability failed." } }]
+      }
+    }
+
+    const key = body.idempotencyKey
+    if (kind === "action" && idempotency && key !== undefined) {
+      if (typeof key !== "string" || key.length === 0 || key.length > 200) {
+        return fail(400, "invalid_idempotency_key", "idempotencyKey must be a non-empty string of at most 200 characters.")
+      }
+      const scope = `${principal.userId ?? "anonymous"}:${actor}:${key}`
+      const pending = idempotency.run(scope, capability.id, execute)
+      if (pending === "conflict") {
+        return fail(409, "idempotency_conflict", "This idempotency key was already used for another capability.")
+      }
+      const [status, response] = await pending
+      return json(response, status)
+    }
+
+    const [status, response] = await execute()
+    return json(response, status)
+  }
+
+  const handler = (async (request: Request): Promise<Response | undefined> => {
+    const url = new URL(request.url)
+    if (!handler.matches(url.pathname)) return undefined
+
+    if (url.pathname === MANIFEST_PATH) {
+      if (request.method !== "GET" && request.method !== "HEAD") return fail(405, "method_not_allowed", "Use GET.")
+      return new Response(request.method === "HEAD" ? null : manifestBody, {
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
+      })
+    }
+
+    const route = url.pathname.slice(basePath.length)
+    if (route === "/capabilities") {
+      return request.method === "GET" ? discover(request, url) : fail(405, "method_not_allowed", "Use GET.")
+    }
+    if (route === "/act" || route === "/query") {
+      return request.method === "POST"
+        ? run(request, url, route === "/act" ? "action" : "query")
+        : fail(405, "method_not_allowed", "Use POST.")
+    }
+    return fail(404, "not_found", "Unknown Route SDK endpoint.")
+  }) as RouteHandler
+
+  handler.matches = (pathname) => pathname === MANIFEST_PATH || pathname.startsWith(`${basePath}/`)
+  return handler
 }

@@ -22,5 +22,8 @@
   },
   "dependencies": {
     "@route-sdk/core": "workspace:*"
+  },
+  "devDependencies": {
+    "zod": "^4.6.7"
   }
 }

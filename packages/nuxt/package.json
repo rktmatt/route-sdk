@@ -14,6 +14,10 @@
     "./runtime/plugin": {
       "types": "./dist/runtime/plugin.d.ts",
       "default": "./dist/runtime/plugin.js"
+    },
+    "./runtime/server/handler": {
+      "types": "./dist/runtime/server/handler.d.ts",
+      "default": "./dist/runtime/server/handler.js"
     }
   },
   "files": [
@@ -28,7 +32,8 @@
     "@route-sdk/server": "workspace:*",
     "@route-sdk/vue": "workspace:*",
     "@route-sdk/client": "workspace:*",
-    "@nuxt/kit": "^4.7.0"
+    "@nuxt/kit": "^4.7.0",
+    "h3": "^1.15.0"
   },
   "peerDependencies": {
     "nuxt": "^4.0.0",

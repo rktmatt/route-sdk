@@ -193,6 +193,9 @@ importers:
       '@route-sdk/nuxt':
         specifier: workspace:*
         version: link:../../packages/nuxt
+      '@route-sdk/server':
+        specifier: workspace:*
+        version: link:../../packages/server
       '@ui-sdk/core':
         specifier: ^0.1.0-beta.16
         version: 0.1.0-beta.16
@@ -243,6 +246,9 @@ importers:
       '@route-sdk/vue':
         specifier: workspace:*
         version: link:../vue
+      h3:
+        specifier: ^1.15.0
+        version: 1.15.11
     devDependencies:
       '@nuxt/schema':
         specifier: ^4.7.0
@@ -265,6 +271,10 @@ importers:
       '@route-sdk/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/vue:
     dependencies:

@@ -1,0 +1,15 @@
+declare module "#route-sdk/capabilities" {
+  import type { Capability } from "@route-sdk/core"
+  export const capabilities: Capability[]
+}
+
+declare module "#route-sdk/context" {
+  import type { RouteHandlerOptions } from "@route-sdk/server"
+  const context: RouteHandlerOptions["context"] | undefined
+  export default context
+}
+
+declare module "#route-sdk/options" {
+  const options: { basePath: string; allowedOrigins?: string[] }
+  export default options
+}

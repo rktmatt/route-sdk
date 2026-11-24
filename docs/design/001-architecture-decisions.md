@@ -174,6 +174,12 @@ These are three independent checks, evaluated in a fixed order:
 | yes | no (`user`) | **automatic handoff:** returns `{ status: "handoff", workflowId, surface }` and opens the surface for the human |
 | yes | `system` | `403`. Only server code invokes it. |
 
+Implementation notes (Phase 1):
+
+- `permission` receives the principal only, never the input. This lets discovery and handoff decisions evaluate it without a valid input. Checks on a specific resource ("may this user edit this document?") belong in the handler, which throws a `RouteError`.
+- The actor comes from the `Route-Actor` header and is **self-declared** until delegation grants exist (Phase 3). A caller can claim `user` and skip a handoff. Phase 1 therefore protects against honest agents making mistakes, not against hostile ones. The permission check and the same-origin check still apply.
+- Endpoints: `POST /_route/act` runs actions, and `POST /_route/query` runs queries. Responses are `{ status: "ok", output }`, `{ status: "handoff", reason, surfaces }` (HTTP 202) or `{ status: "error", error: { code, message, issues? } }`.
+
 Visibility has three audiences, `user`, `agent` and `system`, and two strengths:
 
 - `secret: true` is **redacted before persistence**. The value never reaches the store, logs or any projection. The handler receives it in memory only. On the client it maps to UI SDK's `data-agent-secret`.

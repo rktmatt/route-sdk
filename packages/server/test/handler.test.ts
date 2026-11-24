@@ -1,0 +1,239 @@
+import { defineAction, defineQuery, RouteError } from "@route-sdk/core"
+import { describe, expect, it, vi } from "vitest"
+import { z } from "zod"
+import { createRouteHandler, MANIFEST_PATH } from "../src/index.ts"
+
+const ORIGIN = "https://shop.test"
+
+const changePassword = defineAction({
+  id: "account.change-password",
+  description: "Change the signed-in user's password and revoke other sessions.",
+  input: z.object({ current: z.string(), next: z.string().min(12) }),
+  fields: { current: { secret: true }, next: { secret: true } },
+  owner: "user",
+  permission: ({ principal }) => principal.authenticated,
+  surfaces: [{ id: "password-form", kind: "page", href: "/settings/security#password" }],
+  handler: () => ({ sessionsRevoked: 3 }),
+})
+
+const profile = defineQuery({
+  id: "account.profile",
+  description: "Read the signed-in user's profile.",
+  input: z.object({}),
+  owner: "shared",
+  permission: ({ principal }) => principal.authenticated,
+  handler: (_input, { principal }) => ({ userId: principal.userId }),
+})
+
+let counter = 0
+const addToCart = defineAction({
+  id: "cart.add-item",
+  description: "Add an item to the cart.",
+  input: z.object({ sku: z.string() }),
+  owner: "shared",
+  permission: () => true,
+  handler: ({ sku }) => {
+    if (sku === "missing") throw new RouteError("out_of_stock", "That item is out of stock.", 409)
+    if (sku === "boom") throw new Error("database password is hunter2")
+    return { line: ++counter }
+  },
+})
+
+const deleteAccount = defineAction({
+  id: "account.delete",
+  description: "Delete the account.",
+  input: z.object({}),
+  owner: "shared",
+  confirm: true,
+  irreversible: true,
+  permission: ({ principal }) => principal.authenticated,
+  handler: () => ({ deleted: true }),
+})
+
+const reindex = defineAction({
+  id: "internal.reindex",
+  description: "Rebuild the search index.",
+  input: z.object({}),
+  owner: "system",
+  permission: () => true,
+  handler: () => null,
+})
+
+const onError = vi.fn()
+const handler = createRouteHandler({
+  capabilities: [changePassword, profile, addToCart, deleteAccount, reindex],
+  context: (request) => ({
+    principal: request.headers.has("cookie") ? { authenticated: true, userId: "u1" } : { authenticated: false },
+    ctx: {},
+  }),
+  onError,
+})
+
+function post(path: string, body: unknown, init: { actor?: string | null; origin?: string | null; signedIn?: boolean } = {}) {
+  const headers = new Headers({ "content-type": "application/json" })
+  if (init.actor !== null) headers.set("route-actor", init.actor ?? "agent")
+  if (init.origin !== null) headers.set("origin", init.origin ?? ORIGIN)
+  if (init.signedIn !== false) headers.set("cookie", "session=1")
+  return handler(new Request(`${ORIGIN}${path}`, { method: "POST", headers, body: JSON.stringify(body) }))
+}
+
+async function read(response: Response | undefined) {
+  expect(response).toBeDefined()
+  return { status: response!.status, body: await response!.json() }
+}
+
+describe("routing", () => {
+  it("falls through for paths it does not own", async () => {
+    expect(await handler(new Request(`${ORIGIN}/products`))).toBeUndefined()
+    expect(handler.matches("/_route/act")).toBe(true)
+    expect(handler.matches("/_routes")).toBe(false)
+  })
+
+  it("rejects wrong methods", async () => {
+    const { status } = await read(await handler(new Request(`${ORIGIN}/_route/act`)))
+    expect(status).toBe(405)
+  })
+})
+
+describe("manifest", () => {
+  it("is public, cacheable, and lists JSON Schema inputs and secret fields", async () => {
+    const response = await handler(new Request(`${ORIGIN}${MANIFEST_PATH}`))
+    expect(response!.headers.get("cache-control")).toContain("public")
+    const manifest = await response!.json()
+
+    expect(manifest.manifest).toBe("route-sdk/1")
+    const entry = manifest.capabilities.find((c: { id: string }) => c.id === "account.change-password")
+    expect(entry).toMatchObject({
+      kind: "action",
+      owner: "user",
+      version: 1,
+      secretFields: ["current", "next"],
+      surfaces: [{ id: "password-form", kind: "page" }],
+    })
+    expect(entry.input).toMatchObject({ type: "object", required: ["current", "next"] })
+  })
+
+  it("omits system-owned capabilities", async () => {
+    const manifest = await (await handler(new Request(`${ORIGIN}${MANIFEST_PATH}`)))!.json()
+    expect(manifest.capabilities.map((c: { id: string }) => c.id)).not.toContain("internal.reindex")
+  })
+
+  it("rejects duplicate capability ids", () => {
+    expect(() => createRouteHandler({ capabilities: [profile, profile] })).toThrow(/Duplicate/)
+  })
+})
+
+describe("discovery", () => {
+  it("filters by text and reports availability per actor", async () => {
+    const headers = { cookie: "session=1", "route-actor": "agent" }
+    const { body } = await read(await handler(new Request(`${ORIGIN}/_route/capabilities?q=password`, { headers })))
+    expect(body.capabilities).toHaveLength(1)
+    expect(body.capabilities[0]).toMatchObject({ id: "account.change-password", available: true, mode: "handoff" })
+  })
+
+  it("marks capabilities unavailable without permission", async () => {
+    const { body } = await read(await handler(new Request(`${ORIGIN}/_route/capabilities?q=profile`)))
+    expect(body.capabilities[0]).toMatchObject({ id: "account.profile", available: false, reason: "permission" })
+  })
+})
+
+describe("act", () => {
+  it("hands user-owned actions to a human when an agent calls them, without running them", async () => {
+    const { status, body } = await read(await post("/_route/act", { capability: "account.change-password" }))
+    expect(status).toBe(202)
+    expect(body).toEqual({
+      status: "handoff",
+      reason: "user-owned",
+      capability: "account.change-password",
+      surfaces: [{ id: "password-form", kind: "page", href: "/settings/security#password" }],
+    })
+  })
+
+  it("runs user-owned actions for the user", async () => {
+    const input = { current: "old-password", next: "a-much-longer-password" }
+    const { status, body } = await read(await post("/_route/act", { capability: "account.change-password", input }, { actor: "user" }))
+    expect(status).toBe(200)
+    expect(body).toEqual({ status: "ok", output: { sessionsRevoked: 3 } })
+  })
+
+  it("hands confirm actions to a human when an agent calls them", async () => {
+    const { status, body } = await read(await post("/_route/act", { capability: "account.delete" }))
+    expect(status).toBe(202)
+    expect(body.reason).toBe("confirm")
+  })
+
+  it("returns validation issues without echoing submitted values", async () => {
+    const input = { current: "old-password", next: "tiny-pw" }
+    const response = await post("/_route/act", { capability: "account.change-password", input }, { actor: "user" })
+    const text = await response!.text()
+    expect(response!.status).toBe(422)
+    expect(text).not.toContain("tiny-pw")
+    expect(JSON.parse(text).error.issues[0].path).toEqual(["next"])
+  })
+
+  it("enforces permission before ownership", async () => {
+    const { status, body } = await read(await post("/_route/act", { capability: "account.change-password" }, { signedIn: false }))
+    expect(status).toBe(403)
+    expect(body.error.code).toBe("forbidden")
+  })
+
+  it("never exposes system-owned capabilities", async () => {
+    const { status } = await read(await post("/_route/act", { capability: "internal.reindex" }))
+    expect(status).toBe(404)
+  })
+
+  it("does not run queries through /act or actions through /query", async () => {
+    expect((await post("/_route/act", { capability: "account.profile" }))!.status).toBe(404)
+    expect((await post("/_route/query", { capability: "cart.add-item" }))!.status).toBe(404)
+  })
+
+  it("runs shared queries for agents", async () => {
+    const { body } = await read(await post("/_route/query", { capability: "account.profile" }))
+    expect(body).toEqual({ status: "ok", output: { userId: "u1" } })
+  })
+
+  it("maps RouteError to its status and hides unexpected errors", async () => {
+    const expected = await read(await post("/_route/act", { capability: "cart.add-item", input: { sku: "missing" } }))
+    expect(expected).toMatchObject({ status: 409, body: { error: { code: "out_of_stock" } } })
+
+    const response = await post("/_route/act", { capability: "cart.add-item", input: { sku: "boom" } })
+    const text = await response!.text()
+    expect(response!.status).toBe(500)
+    expect(text).not.toContain("hunter2")
+    expect(onError).toHaveBeenCalledOnce()
+  })
+})
+
+describe("request safety", () => {
+  it("rejects cross-origin requests", async () => {
+    const { status, body } = await read(await post("/_route/act", { capability: "cart.add-item" }, { origin: "https://evil.test" }))
+    expect(status).toBe(403)
+    expect(body.error.code).toBe("cross_origin")
+  })
+
+  it("accepts same-origin fetch metadata when Origin is missing", async () => {
+    const request = new Request(`${ORIGIN}/_route/act`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "route-actor": "agent", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ capability: "cart.add-item", input: { sku: "a" } }),
+    })
+    expect((await handler(request))!.status).toBe(200)
+  })
+
+  it("requires JSON and an actor header", async () => {
+    const form = await handler(
+      new Request(`${ORIGIN}/_route/act`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain" }, body: "{}" }),
+    )
+    expect(form!.status).toBe(415)
+    expect((await post("/_route/act", { capability: "cart.add-item" }, { actor: null }))!.status).toBe(400)
+  })
+
+  it("replays idempotent actions and rejects key reuse across capabilities", async () => {
+    const call = () => post("/_route/act", { capability: "cart.add-item", input: { sku: "a" }, idempotencyKey: "k1" })
+    const [first, second] = await Promise.all([call(), call()])
+    expect(await first!.json()).toEqual(await second!.json())
+
+    const reuse = await post("/_route/act", { capability: "account.delete", idempotencyKey: "k1" })
+    expect(reuse!.status).toBe(409)
+  })
+})
