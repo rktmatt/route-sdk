@@ -1,0 +1,90 @@
+---
+name: route-sdk
+description: >-
+  Use a web app through its Route SDK capabilities and UI SDK components instead of clicking
+  through pages. Use whenever you open, test, or do a task in a web page in a browser you can
+  run JavaScript in (Orca's built-in browser, Chrome automation, Playwright), before reading
+  the page's accessibility tree or clicking links. Also use to integration-test what an app
+  lets agents do.
+---
+
+# Route SDK: use the app's capabilities first
+
+A Route SDK app tells agents what it can do. Check for that the first time a page loads, before
+you snapshot the page or click anything. Navigating by clicking is the slow path and the fallback.
+
+## 1. Detect it, once per origin
+
+Run this in the page (Orca: `orca eval --page <id> --expression '…' --json`):
+
+```js
+({
+  manifest: document.querySelector('link[rel="agent-capabilities"]')?.href ?? null,
+  bridge: typeof window.routeSdk === "object",
+})
+```
+
+- `bridge: true`: use `window.routeSdk` (below). It runs as you, the agent, with the user's session.
+- Only `manifest`: fetch it to learn the capabilities. Use the page's own UI for actions.
+- Neither: this is not a Route SDK app. Use the browser normally.
+
+An accessibility snapshot never shows `<head>`, so you will not see the link there. Run the check.
+
+## 2. Find what you need
+
+```js
+await routeSdk.discover("password")   // filtered to what this user may do, with how a call is handled
+```
+
+Each entry has `id`, `kind` (`query` | `action`), `description`, `input` (JSON Schema),
+`secretFields`, `surfaces` and, for you, `mode`:
+
+| `mode` | Meaning |
+| --- | --- |
+| `execute` | You can do it in one call. No page needed. |
+| `handoff` | Only the user can finish it. Your call opens the right page and hands it to them. |
+
+`available: false` with a `reason` means this user can't do it at all. Say so; don't look for another way.
+
+## 3. Do it
+
+```js
+await routeSdk.query({ capability: "account.profile" })                         // read data, no page load
+await routeSdk.act({ capability: "account.update-profile", input: { name: "Ada" } })
+```
+
+`act` returns `{ status: "ok", output }`, `{ status: "error", error }` or
+`{ status: "handoff", reason, opened }`. On a handoff the app has navigated to the surface and
+`opened.components` lists the UI SDK components there, with refs and the actions each takes.
+
+Send the input you want even when `discover` says `mode: "handoff"`. A surface that supports it
+pre-fills its form with your non-secret values, so the user only checks them and saves. Then read
+`opened.components` to see what was filled before setting anything with steps.
+
+## 4. Continue on an opened surface with UI SDK steps
+
+```js
+await routeSdk.act({ steps: [
+  { ref: "Security alerts", action: "setChecked", args: [false] },
+  { ref: "Activity digest", action: "setValue", args: ["Daily"] },
+] })
+```
+
+Refs are labels or `cN` refs from `opened.components` / `routeSdk.snapshot()`. Check the result:
+
+- `ok: false`: a step failed. `error.message` says why.
+- `ignored`: `set…` steps whose value didn't take, because the page canceled the change. Nothing happened for those. A step that sets a value the field already holds is not ignored.
+- `events` containing `handoff.requested`: your press needs the user.
+- A component with `confirm` text: you may fill it, but the user must press it.
+
+## Handoffs: stop and tell the user
+
+`reason: "user-owned"` (like a password change) or `"confirm"` means the user must finish.
+Tell them what's open and what's left. **Never get around a handoff**: don't type into the
+fields with raw keyboard or `fill` commands, don't click the submit button as a mouse, and
+don't call the HTTP endpoints yourself. Fields listed in `secretFields` are never yours to fill.
+
+## Report
+
+Say which capabilities you used and how each ended (`ok`, `handoff`, `error`). In a dev
+build the app shows an "Agent activity" card that logs the same calls; it's for the human.

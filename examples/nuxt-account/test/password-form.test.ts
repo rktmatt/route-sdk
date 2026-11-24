@@ -48,7 +48,7 @@ test("an agent pressing submit runs as the agent and is handed back to the user"
   await agent.act({ steps: [{ ref: "Change password", action: "press" }] })
   await flushPromises()
   expect(calls.map((c) => c.actor)).toEqual(["agent"])
-  expect(wrapper!.text()).toContain("Only you can submit this form.")
+  expect(wrapper!.text()).toContain("submit this for you")
 })
 
 test("the user changes the password", async () => {

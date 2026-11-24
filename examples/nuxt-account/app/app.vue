@@ -1,8 +1,20 @@
+<script setup lang="ts">
+import { onMounted } from "vue"
+
+const dev = import.meta.dev
+const agent = useRouteAgent()
+const { start } = useAgentActivity()
+onMounted(() => start(agent, { dev }))
+</script>
+
 <template>
   <UApp>
+    <ClientOnly v-if="dev">
+      <DevAgentDevBanner />
+    </ClientOnly>
     <NuxtPage />
-    <ClientOnly>
-      <AgentConsole />
+    <ClientOnly v-if="dev">
+      <DevAgentActivityCard />
     </ClientOnly>
   </UApp>
 </template>

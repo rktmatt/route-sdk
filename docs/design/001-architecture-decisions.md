@@ -151,7 +151,16 @@ The brief's argument holds. The user is already authenticated in their browser, 
 - **The bridge never acts as the user.** `createRouteRuntime()` returns `{ agent, call }`. Only `agent` is exposed to agents (`window.routeSdk`). `call` can act as the user and stays in app code.
 - **A handoff opens the surface.** On a handoff, `act` opens the surface and returns the UI SDK components that appeared. The agent can continue with `act({ steps })` on whatever the user leaves to it.
 - **The UI enforces ownership too, through UI SDK's change `source`.** A user-owned form cancels value changes whose `source` is `"agent"`. `useCapability().run(input, { source })` sends a press made by the agent as the agent, so the server returns a handoff instead of running the action. The server stays authoritative. The UI check gives the agent a clear, early refusal.
-- **Page events reach the agent without input.** The bridge emits `handoff.opened`, `action.completed` (with output) and `action.failed`. This previews the agent projection of §7 until the execution store exists.
+- **Page events reach the agent without input.** The bridge emits:
+  - `handoff.requested` (with the reason);
+  - `handoff.opened`;
+  - `action.completed` (with output);
+  - `action.failed`;
+  - `agent.called`, one per bridge call. It names the method, the target and the outcome, never arguments.
+
+  This previews the agent projection of §7 until the execution store exists.
+- **Step results report refused changes.** UI SDK reports a canceled change as a successful step with no `changes`. `act({ steps })` adds `ignored`, which lists the `set…` steps whose requested value differs from the value the component holds afterwards. A choice named by its label counts as a match. The result also carries `events`, the route events the steps caused, such as a press that handed off.
+- **Handoff drafts.** When an agent's call is handed off, the runtime keeps its input as a draft. Fields the manifest lists as secret are removed. If the manifest can't be read, nothing is kept. A surface takes the draft once with `useHandoffDraft(capability, apply, { after })` and pre-fills its form after loading current values. A draft is the agent's proposal, so the form validates it like user input. The user still saves.
 
 ### The security problem the brief doesn't name yet
 

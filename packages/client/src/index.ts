@@ -45,9 +45,29 @@ export interface RouteRuntimeOptions {
  * Never carries input: a user's private entries stay private.
  */
 export type RouteEvent =
+  | { type: "handoff.requested"; capability: string; reason: "user-owned" | "confirm" }
   | { type: "handoff.opened"; capability: string; surface: string }
   | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown }
   | { type: "action.failed"; capability: string; actor: ActorKind; code: string }
+  | AgentCall
+
+/** One call an agent made through the bridge. Records what it touched, never what it typed. */
+export interface AgentCall {
+  type: "agent.called"
+  method: "manifest" | "discover" | "open" | "snapshot" | "act" | "query"
+  /** Capability id, search text, or the refs of UI steps. */
+  target?: string
+  /** `ok`, `handoff`, `error`, or for UI steps `ok`, `ignored` (a change was canceled) or `failed`. */
+  outcome: string
+  ms: number
+}
+
+export type StepsActResult = UiActResult & {
+  /** Steps whose change the page canceled: they ran, but nothing took effect. */
+  ignored: { step: number; ref: string }[]
+  /** Route events the steps caused, such as a press that handed off to the user. */
+  events: RouteEvent[]
+}
 
 export interface OpenResult {
   capability: string
@@ -64,7 +84,7 @@ export interface RouteAgent {
   discover(query?: string): Promise<DiscoverEntry[]>
   open(capabilityId: string): Promise<OpenResult>
   snapshot(): AgentComponent[]
-  act(input: { steps: AgentStep[] }): Promise<UiActResult>
+  act(input: { steps: AgentStep[] }): Promise<StepsActResult>
   act(input: { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean }): Promise<CapabilityActResult>
   query(input: { text?: string; within?: string; kind?: string }): Promise<UiQueryResult>
   query(input: { capability: string; input?: unknown }): Promise<ActResponse>
@@ -85,6 +105,13 @@ export interface RouteRuntime {
     options: { actor: ActorKind; idempotencyKey?: string },
   ): Promise<ActResponse>
   registerSurface(id: string, openers: SurfaceOpeners): () => void
+  /**
+   * The input an agent sent with a call that was handed off, minus secret fields, for the surface to
+   * pre-fill. Taken once. It is the agent's proposal: validate it like any other user input.
+   */
+  takeDraft(capability: string): Record<string, unknown> | undefined
+  /** Called when a draft arrives for a surface that is already on the page. */
+  onDraft(listener: (capability: string) => void): () => void
 }
 
 export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRuntime {
@@ -97,6 +124,8 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const ui = (): UiAgent => (uiAgent ??= createAgent(options.allow ? { allow: options.allow } : {}))
   const surfaces = new Map<string, SurfaceOpeners>()
   const listeners = new Set<(event: RouteEvent) => void>()
+  const drafts = new Map<string, Record<string, unknown>>()
+  const draftListeners = new Set<(capability: string) => void>()
   let manifestPromise: Promise<Manifest> | undefined
 
   const emit = (event: RouteEvent): void => {
@@ -136,6 +165,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (kind === "action") {
       if (body.status === "ok") emit({ type: "action.completed", capability, actor, output: body.output })
       else if (body.status === "error") emit({ type: "action.failed", capability, actor, code: body.error.code })
+      else emit({ type: "handoff.requested", capability, reason: body.reason })
     }
     return body
   }
@@ -220,29 +250,109 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       actor: "agent",
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     })
-    if (result.status !== "handoff" || input.open === false) return result
+    if (result.status !== "handoff") return result
+    await storeDraft(input.capability, input.input)
+    if (input.open === false) return result
 
     const opened = await open(input.capability, result.surfaces)
     emit({ type: "handoff.opened", capability: input.capability, surface: opened.surface.id })
     return { ...result, opened }
   }
 
+  async function storeDraft(capability: string, input: unknown): Promise<void> {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) return
+    let secret: Set<string>
+    try {
+      secret = new Set((await manifest()).capabilities.find((c) => c.id === capability)?.secretFields ?? [])
+    } catch {
+      return // Without the manifest we can't tell which fields are secret: keep nothing.
+    }
+    const draft = Object.fromEntries(Object.entries(input).filter(([key]) => !secret.has(key)))
+    if (!Object.keys(draft).length) return
+    drafts.set(capability, draft)
+    for (const listener of draftListeners) listener(capability)
+  }
+
+  /**
+   * UI SDK reports a canceled change as a successful step with no `changes`, so compare what was asked
+   * for with the value the component holds afterwards.
+   */
+  function wasIgnored(step: AgentStep | undefined, done: UiActResult["steps"][number], values: Record<string, unknown>): boolean {
+    if (!step?.action.startsWith("set") || done.changes?.length) return false
+    const entry = Object.entries(values).find(([key]) => key === done.ref || key.startsWith(`${done.ref} `))
+    if (!entry) return true
+    const [requested] = step.args ?? []
+    const actual = entry[1]
+    if (actual === requested) return false
+    if (typeof requested !== "string" || typeof actual !== "string") return true
+    // A choice may be named by its label ("Daily") while the component holds its value ("daily").
+    const component = ui().snapshot().find((c) => c.ref === done.ref)
+    const item = component?.items?.find((i) => i.label.toLowerCase() === requested.toLowerCase())
+    return (item?.value ?? requested).toLowerCase() !== actual.toLowerCase()
+  }
+
+  async function actOnSteps(input: { steps: AgentStep[] }): Promise<StepsActResult> {
+    const events: RouteEvent[] = []
+    const stop = onEvent((event) => {
+      if (event.type !== "agent.called") events.push(event)
+    })
+    try {
+      const result = await ui().act(input)
+      const ignored = result.steps
+        .filter((done) => wasIgnored(input.steps[done.step], done, result.values))
+        .map((done) => ({ step: done.step, ref: done.ref }))
+      return { ...result, ignored, events }
+    } finally {
+      stop()
+    }
+  }
+
+  function onEvent(listener: (event: RouteEvent) => void): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
+  /** Time a bridge call and report it as an `agent.called` event. */
+  async function traced<T>(method: AgentCall["method"], target: string | undefined, run: () => Promise<T>, outcome: (value: T) => string): Promise<T> {
+    const started = performance.now()
+    const report = (result: string) =>
+      emit({ type: "agent.called", method, ...(target ? { target } : {}), outcome: result, ms: Math.round(performance.now() - started) })
+    try {
+      const value = await run()
+      report(outcome(value))
+      return value
+    } catch (error) {
+      report("error")
+      throw error
+    }
+  }
+
+  const responseOutcome = (response: ActResponse) => response.status
+  const stepsTarget = (steps: AgentStep[]) => steps.map((step) => `${step.action} ${step.ref}`).join(", ")
+
   const agent: RouteAgent = {
-    manifest,
-    discover,
-    open: (capabilityId) => open(capabilityId),
-    snapshot: () => ui().snapshot(),
-    act: ((input: { steps: AgentStep[] } | { capability: string }) =>
-      "steps" in input ? ui().act(input) : actOnCapability(input)) as RouteAgent["act"],
+    manifest: () => traced("manifest", undefined, manifest, () => "ok"),
+    discover: (query) => traced("discover", query, () => discover(query), (found) => `${found.length} found`),
+    open: (capabilityId) => traced("open", capabilityId, () => open(capabilityId), (opened) => `opened ${opened.surface.id}`),
+    snapshot: () => {
+      const components = ui().snapshot()
+      emit({ type: "agent.called", method: "snapshot", outcome: `${components.length} components`, ms: 0 })
+      return components
+    },
+    act: ((input: { steps: AgentStep[] } | { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean }) =>
+      "steps" in input
+        ? traced("act", stepsTarget(input.steps), () => actOnSteps(input), (result) =>
+            !result.ok ? "failed" : result.events.some((e) => e.type === "handoff.requested") ? "handoff" : result.ignored.length ? "ignored" : "ok",
+          )
+        : traced("act", input.capability, () => actOnCapability(input), responseOutcome)) as RouteAgent["act"],
     query: ((input: { capability: string; input?: unknown } | { text?: string; within?: string; kind?: string }) =>
       "capability" in input
-        ? call("query", input.capability, input.input ?? {}, { actor: "agent" })
-        : ui().query(input)) as RouteAgent["query"],
+        ? traced("query", input.capability, () => call("query", input.capability, input.input ?? {}, { actor: "agent" }), responseOutcome)
+        : traced("query", input.within ?? input.text ?? input.kind, () => ui().query(input), (found) =>
+            "error" in found ? "error" : `${found.length} found`,
+          )) as RouteAgent["query"],
     subscribe: (listener) => ui().subscribe(listener),
-    onEvent(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    onEvent,
   }
 
   if (options.exposeOnWindow && typeof window !== "undefined") {
@@ -255,6 +365,15 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       return ui()
     },
     call,
+    takeDraft(capability) {
+      const draft = drafts.get(capability)
+      drafts.delete(capability)
+      return draft
+    },
+    onDraft(listener) {
+      draftListeners.add(listener)
+      return () => draftListeners.delete(listener)
+    },
     registerSurface(id, openers) {
       surfaces.set(id, openers)
       return () => {

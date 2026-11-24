@@ -90,6 +90,8 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     addPlugin(resolver.resolve("./runtime/plugin"))
     addImports([
       { name: "useSurface", from: "@route-sdk/vue" },
+      { name: "useCapability", from: "@route-sdk/vue" },
+      { name: "useHandoffDraft", from: "@route-sdk/vue" },
       { name: "useRouteAgent", from: "@route-sdk/vue" },
     ])
   },

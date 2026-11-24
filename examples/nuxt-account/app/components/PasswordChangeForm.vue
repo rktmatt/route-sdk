@@ -9,7 +9,7 @@ type Name = "current" | "next" | "confirmation"
 
 const values = ref<Record<Name, string>>({ current: "", next: "", confirmation: "" })
 const errors = ref<Partial<Record<Name, string>>>({})
-const status = ref<{ tone: "success" | "error"; text: string } | null>(null)
+const status = ref<{ tone: "success" | "error" | "info"; text: string } | null>(null)
 const { run } = useCapability("account.change-password")
 
 const fields: { name: Name; label: string; autoComplete: string; description?: string }[] = [
@@ -41,7 +41,7 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
     values.value = { current: "", next: "", confirmation: "" }
     status.value = { tone: "success", text: `Password changed. ${sessionsRevoked} other sessions were signed out.` }
   } else if (result.status === "handoff") {
-    status.value = { tone: "error", text: "Only you can submit this form." }
+    status.value = { tone: "info", text: "Your agent can't submit this for you. Fill it in and press Change password yourself." }
   } else if (result.error.issues?.length) {
     for (const issue of result.error.issues) {
       const name = issue.path?.[0]
@@ -91,7 +91,7 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
       Change password
     </Button>
 
-    <p v-if="status" role="status" :class="status.tone === 'success' ? 'text-success' : 'text-error'" class="text-sm">
+    <p v-if="status" role="status" :class="{ success: 'text-success', error: 'text-error', info: 'text-muted' }[status.tone]" class="text-sm">
       {{ status.text }}
     </p>
   </form>

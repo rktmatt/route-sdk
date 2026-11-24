@@ -67,7 +67,11 @@ describe("agent.act on a capability", () => {
     expect(navigate).toHaveBeenCalledWith("/settings/security")
     expect(result.status).toBe("handoff")
     expect(result.opened?.components).toEqual([field])
-    expect(events).toEqual([{ type: "handoff.opened", capability: "account.change-password", surface: "password-form" }])
+    expect(events).toEqual([
+      { type: "handoff.requested", capability: "account.change-password", reason: "user-owned" },
+      { type: "handoff.opened", capability: "account.change-password", surface: "password-form" },
+      expect.objectContaining({ type: "agent.called", method: "act", target: "account.change-password", outcome: "handoff" }),
+    ])
   })
 
   it("prefers a registered modal opener over navigation", async () => {
@@ -93,6 +97,38 @@ describe("agent.act on a capability", () => {
     const fetch = fakeFetch({ "/.well-known/agent-capabilities.json": () => manifest })
     const { agent } = createRouteRuntime({ fetch, navigate: () => {}, ui: fakeUi(() => []), openTimeoutMs: 20 })
     await expect(agent.open("account.change-password")).rejects.toThrow(/data-surface="password-form"/)
+  })
+})
+
+describe("handoff drafts", () => {
+  const handoff = () => ({ status: "handoff", reason: "confirm", capability: "account.update-notifications", surfaces: [] })
+
+  it("keeps the agent's input, minus secret fields, for the surface to pre-fill once", async () => {
+    const fetch = fakeFetch({
+      "/_route/act": handoff,
+      "/.well-known/agent-capabilities.json": () => ({
+        manifest: "route-sdk/1",
+        capabilities: [{ id: "account.update-notifications", secretFields: ["pin"], surfaces: [] }],
+      }),
+    })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const arrived: string[] = []
+    runtime.onDraft((id) => arrived.push(id))
+
+    await runtime.agent.act({ capability: "account.update-notifications", input: { digest: "daily", pin: "1234" }, open: false })
+
+    expect(arrived).toEqual(["account.update-notifications"])
+    expect(runtime.takeDraft("account.update-notifications")).toEqual({ digest: "daily" })
+    expect(runtime.takeDraft("account.update-notifications")).toBeUndefined()
+  })
+
+  it("keeps nothing when it can't read which fields are secret", async () => {
+    const fetch = fakeFetch({ "/_route/act": handoff })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+
+    await runtime.agent.act({ capability: "account.update-notifications", input: { digest: "daily" }, open: false })
+
+    expect(runtime.takeDraft("account.update-notifications")).toBeUndefined()
   })
 })
 
@@ -133,6 +169,98 @@ describe("the agent bridge", () => {
     const { agent } = createRouteRuntime({ fetch: fakeFetch({}), ui: fakeUi(() => []), exposeOnWindow: true })
     expect((window as unknown as { routeSdk: unknown }).routeSdk).toBe(agent)
     expect(Object.keys(agent)).not.toContain("call")
+  })
+
+  it("reports steps whose change the page canceled", async () => {
+    const ui = fakeUi(() => [])
+    vi.mocked(ui.act).mockResolvedValue({
+      ok: true,
+      steps: [
+        { step: 0, ref: "c6", result: false },
+        { step: 1, ref: "c7", changes: [{ component: "input", key: "value", value: "Ada" }] },
+      ],
+      appeared: [],
+      values: {},
+    } as never)
+    const { agent } = createRouteRuntime({ fetch: fakeFetch({}), ui })
+    const events: RouteEvent[] = []
+    agent.onEvent((e) => events.push(e))
+
+    const result = await agent.act({
+      steps: [
+        { ref: "New password", action: "setValue", args: ["x"] },
+        { ref: "Name", action: "setValue", args: ["Ada"] },
+      ],
+    })
+
+    expect(result.ignored).toEqual([{ step: 0, ref: "c6" }])
+    expect(events.at(-1)).toMatchObject({ type: "agent.called", method: "act", outcome: "ignored" })
+  })
+
+  it("does not report a step as ignored when the field already held that value", async () => {
+    const ui = fakeUi(() => [
+      { ref: "c5", component: "select", label: "Activity digest", items: [{ value: "daily", label: "Daily" }], actions: ["setValue"] },
+    ])
+    vi.mocked(ui.act).mockResolvedValue({
+      ok: true,
+      steps: [
+        { step: 0, ref: "c4", result: false },
+        { step: 1, ref: "c5", result: false },
+      ],
+      appeared: [],
+      values: { "c4 Security alerts": false, "c5 Activity digest": "daily" },
+    } as never)
+    const { agent } = createRouteRuntime({ fetch: fakeFetch({}), ui })
+
+    const result = await agent.act({
+      steps: [
+        { ref: "Security alerts", action: "setChecked", args: [false] },
+        { ref: "Activity digest", action: "setValue", args: ["Daily"] },
+      ],
+    })
+
+    expect(result.ignored).toEqual([])
+  })
+
+  it("reports a canceled change on a secret field", async () => {
+    const ui = fakeUi(() => [])
+    vi.mocked(ui.act).mockResolvedValue({
+      ok: true,
+      steps: [{ step: 0, ref: "c10", result: false }],
+      appeared: [],
+      values: { "c10 New password": "[redacted]" },
+    } as never)
+    const { agent } = createRouteRuntime({ fetch: fakeFetch({}), ui })
+
+    const result = await agent.act({ steps: [{ ref: "New password", action: "setValue", args: ["agent-choice"] }] })
+
+    expect(result.ignored).toEqual([{ step: 0, ref: "c10" }])
+  })
+
+  it("reports a press that handed off to the user", async () => {
+    const fetch = fakeFetch({
+      "/_route/act": () => ({ status: "handoff", reason: "user-owned", capability: "account.change-password", surfaces }),
+    })
+    const ui = fakeUi(() => [])
+    const runtime = createRouteRuntime({ fetch, ui })
+    // The page's button handler runs the capability as the agent, as useCapability does for an agent press.
+    vi.mocked(ui.act).mockImplementation(async () => {
+      await runtime.call("action", "account.change-password", {}, { actor: "agent" })
+      return { ok: true, steps: [{ step: 0, ref: "c10", result: "Pressed" }], appeared: [], values: {} } as never
+    })
+
+    const result = await runtime.agent.act({ steps: [{ ref: "Change password", action: "press" }] })
+
+    expect(result.events).toEqual([{ type: "handoff.requested", capability: "account.change-password", reason: "user-owned" }])
+  })
+
+  it("never puts input in trace events", async () => {
+    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: null }) })
+    const { agent } = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const events: RouteEvent[] = []
+    agent.onEvent((e) => events.push(e))
+    await agent.act({ capability: "account.update-profile", input: { name: "private-value" } })
+    expect(JSON.stringify(events)).not.toContain("private-value")
   })
 
   it("does not create the UI SDK bridge until it is used", () => {

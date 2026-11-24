@@ -4,7 +4,7 @@ Make websites natively operable by humans and AI agents: expose business capabil
 
 Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an independent project, not affiliated with Vercel.
 
-> Status: Phase 1 scaffold. APIs are unstable and mostly stubbed.
+> Status: proof of concept. Phase 1 works end to end in the Nuxt example; APIs will change. Read [POC limitations](#poc-limitations) before relying on it.
 
 ## Packages
 
@@ -13,7 +13,7 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 | `@route-sdk/core` | `defineQuery`, `defineAction`, policy types, manifest builder |
 | `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints |
 | `@route-sdk/client` | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
-| `@route-sdk/vue` | `useSurface`, `useRouteAgent` |
+| `@route-sdk/vue` | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent` |
 | `@route-sdk/nuxt` | Nuxt module wiring server, client and router |
 
 `examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI).
@@ -33,6 +33,30 @@ pnpm dev:example  # build packages, then run the Nuxt example
 ## Design
 
 See [docs/design/001-architecture-decisions.md](docs/design/001-architecture-decisions.md).
+
+## Try it as an agent
+
+`pnpm dev:example` starts `examples/nuxt-account` in agent dev mode: a banner tells agents how to reach the app, and an **Agent activity** card logs every call they make through Route SDK and UI SDK.
+
+The home page has no links to settings. An agent with the [`route-sdk` skill](skills/route-sdk/SKILL.md) (already linked in `.claude/skills/`) finds everything through `window.routeSdk`:
+
+| Ask the agent | What happens |
+| --- | --- |
+| "What's my email?" | `query("account.profile")`: answered without loading a page. |
+| "Rename me to Ada" | `act("account.update-profile")`: done in one call; an open profile page updates live. |
+| "Turn off security alerts, daily digest" | `act("account.update-notifications", { securityAlerts: false, digest: "daily" })` hands off (`confirm`): the form opens pre-filled with the agent's values, and the user checks them and presses Save. |
+| "Change my password" | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it. |
+
+## POC limitations
+
+This is a proof of concept. Known gaps, in order of importance:
+
+- **The caller declares who it is.** The server takes the `Route-Actor` header at its word. An agent that calls `fetch` itself with `route-actor: user` skips every handoff and runs user-owned actions. The permission check and the same-origin check still apply. Phase 1 therefore stops honest agents from making mistakes, not hostile ones. Delegation grants (docs/design/001 §5) are the planned fix.
+- **An agent with raw page access can read the page.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly. The guarantee covers what the framework hands an agent, not what it can scrape.
+- **No execution store yet.** Handoff and completion events exist only in the page that saw them. They are lost on reload, and an agent can't resume a workflow from another tab or device.
+- **Surfaces are pages only.** Modal and embedded surfaces are designed but not built.
+- **No WebMCP registration for capabilities.** Browser agents reach Route SDK through `window.routeSdk`. Only UI SDK's own tools would register with `document.modelContext`.
+- **The example's account is fake.** One in-memory user, every visitor signed in as them, and a password change that checks nothing.
 
 ## License
 

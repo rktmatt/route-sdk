@@ -6,7 +6,7 @@ import {
   type RouteRuntimeOptions,
   type SurfaceOpeners,
 } from "@route-sdk/client"
-import { inject, onScopeDispose, ref, shallowRef, type App, type InjectionKey, type Ref, type ShallowRef } from "vue"
+import { inject, onMounted, onScopeDispose, ref, shallowRef, type App, type InjectionKey, type Ref, type ShallowRef } from "vue"
 
 export const routeRuntimeKey: InjectionKey<RouteRuntime> = Symbol("route-sdk:runtime")
 
@@ -66,4 +66,30 @@ export function useCapability(id: string, kind: "action" | "query" = "action"): 
   }
 
   return { run, pending, result }
+}
+
+/**
+ * Pre-fill a surface with what an agent proposed when its call was handed off to the user.
+ * `apply` runs on mount if a draft is waiting (after `options.after`, such as loading current values),
+ * and again whenever a new one arrives. Secret fields are already removed; treat the rest as untrusted input.
+ */
+export function useHandoffDraft(
+  capability: string,
+  apply: (draft: Record<string, unknown>) => void,
+  options: { after?: () => Promise<unknown> } = {},
+): void {
+  const runtime = useRouteRuntime()
+  let mounted = false
+  let ready: Promise<unknown> | undefined
+  const take = async () => {
+    await ready
+    const draft = runtime.takeDraft(capability)
+    if (draft) apply(draft)
+  }
+  onMounted(() => {
+    mounted = true
+    ready = options.after?.()
+    void take()
+  })
+  onScopeDispose(runtime.onDraft((id) => void (id === capability && mounted && take())))
 }
