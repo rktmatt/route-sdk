@@ -1,4 +1,7 @@
-/** Demo only: one in-memory account, reset on server restart. A real app reads its database here. */
+/**
+ * Demo only: one in-memory account per browser session, so visitors of a deployed demo don't share
+ * state. It resets when the server restarts. A real app reads its database here.
+ */
 export interface Profile {
   name: string
   email: string
@@ -11,7 +14,33 @@ export interface Notifications {
   digest: "daily" | "weekly" | "never"
 }
 
-export const account = {
-  profile: { name: "Demo User", email: "demo@example.com", timezone: "Europe/Paris" } as Profile,
-  notifications: { securityAlerts: true, productUpdates: false, digest: "weekly" } as Notifications,
+export interface Account {
+  profile: Profile
+  notifications: Notifications
+}
+
+export interface DemoContext {
+  account: Account
+}
+
+export const SESSION_COOKIE = "demo_session"
+const MAX_ACCOUNTS = 5_000
+const accounts = new Map<string, Account>()
+
+const fresh = (): Account => ({
+  profile: { name: "Demo User", email: "demo@example.com", timezone: "Europe/Paris" },
+  notifications: { securityAlerts: true, productUpdates: false, digest: "weekly" },
+})
+
+export function accountFor(session: string | undefined): Account {
+  if (!session) return fresh()
+  let account = accounts.get(session)
+  if (account) {
+    accounts.delete(session) // re-insert: the map's order is least recently used first
+  } else {
+    account = fresh()
+  }
+  accounts.set(session, account)
+  if (accounts.size > MAX_ACCOUNTS) accounts.delete(accounts.keys().next().value!)
+  return account
 }

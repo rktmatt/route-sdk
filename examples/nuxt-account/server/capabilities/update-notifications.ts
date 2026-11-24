@@ -1,6 +1,6 @@
-import { defineAction } from "@route-sdk/core"
+import { defineAction, type HandlerContext } from "@route-sdk/core"
 import { z } from "zod"
-import { account } from "../utils/account-store"
+import type { DemoContext } from "../utils/account-store"
 
 // Shared, but `confirm`: the agent may prepare the form, the user saves it.
 export default defineAction({
@@ -15,8 +15,8 @@ export default defineAction({
   confirm: true,
   permission: ({ principal }) => principal.authenticated,
   surfaces: [{ id: "notifications-form", kind: "page", href: "/settings/notifications" }],
-  handler: (input) => {
-    account.notifications = input
-    return { ...account.notifications }
+  handler: (input, { ctx }: HandlerContext<DemoContext>) => {
+    ctx.account.notifications = input
+    return { ...ctx.account.notifications }
   },
 })

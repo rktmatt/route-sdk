@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - apps/*
 minimumReleaseAgeExclude:
   - '@nuxt/kit@4.7.0'
   - '@nuxt/nitro-server@4.7.0'
@@ -15,3 +16,4 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: true
   vue-demi: true
+  better-sqlite3: true

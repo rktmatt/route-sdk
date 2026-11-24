@@ -1,0 +1,3 @@
+/* Docus scans its own files and content; the demo's components live in the example app. */
+@source "./**/*";
+@source "../../../examples/nuxt-account/app/**/*";

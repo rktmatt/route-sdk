@@ -1,6 +1,6 @@
-import { defineAction } from "@route-sdk/core"
+import { defineAction, type HandlerContext } from "@route-sdk/core"
 import { z } from "zod"
-import { account } from "../utils/account-store"
+import type { DemoContext } from "../utils/account-store"
 
 // Shared: the agent may do this on the user's behalf, in one call, without opening any page.
 export default defineAction({
@@ -13,8 +13,8 @@ export default defineAction({
   owner: "shared",
   permission: ({ principal }) => principal.authenticated,
   surfaces: [{ id: "profile-form", kind: "page", href: "/settings/profile" }],
-  handler: (input) => {
-    Object.assign(account.profile, Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)))
-    return { ...account.profile }
+  handler: (input, { ctx }: HandlerContext<DemoContext>) => {
+    Object.assign(ctx.account.profile, Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)))
+    return { ...ctx.account.profile }
   },
 })

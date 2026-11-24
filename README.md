@@ -30,6 +30,17 @@ pnpm test
 pnpm dev:example  # build packages, then run the Nuxt example
 ```
 
+## Documentation site and live demo
+
+`apps/docs` is the documentation site, built with [Docus](https://docus.dev). It extends `examples/nuxt-account` as a Nuxt layer, so the example's capabilities and pages run inside it as a live demo at `/demo`, with a panel that plays the agent. Each browser gets its own demo account.
+
+```sh
+pnpm --filter route-sdk-docs dev     # http://localhost:3000
+pnpm --filter route-sdk-docs build   # builds the packages, then the site (Node server output)
+```
+
+To deploy on Vercel or any Node host, set the project root to `apps/docs`, keep the default install command, and set `NUXT_PUBLIC_SITE_URL` to the public URL. The demo keeps accounts in memory, so they reset when the server restarts.
+
 ## Design
 
 See [docs/design/001-architecture-decisions.md](docs/design/001-architecture-decisions.md).
