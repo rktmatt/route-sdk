@@ -1,19 +1,23 @@
 import {
+  ACTOR_HEADER,
   authorize,
   buildManifest,
+  DEFAULT_BASE_PATH,
+  MANIFEST_PATH,
   RouteError,
   toManifestEntry,
   type ActorKind,
+  type ActResponse,
   type Capability,
+  type DiscoverEntry,
+  type Issue,
   type Manifest,
-  type ManifestEntry,
   type Principal,
   type StandardSchemaV1,
 } from "@route-sdk/core"
 
-export const MANIFEST_PATH = "/.well-known/agent-capabilities.json"
-export const DEFAULT_BASE_PATH = "/_route"
-export const ACTOR_HEADER = "route-actor"
+export { ACTOR_HEADER, DEFAULT_BASE_PATH, MANIFEST_PATH }
+export type { ActResponse, DiscoverEntry }
 
 export interface ResolvedContext<Context = unknown> {
   principal: Omit<Principal, "actor">
@@ -37,18 +41,6 @@ export interface RouteHandlerOptions<Context = unknown> {
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
   /** Whether this handler owns `pathname`; lets hosts skip building a `Request` otherwise. */
   matches(pathname: string): boolean
-}
-
-export type ActResponse =
-  | { status: "ok"; output: unknown }
-  | { status: "handoff"; reason: "user-owned" | "confirm"; capability: string; surfaces: ManifestEntry["surfaces"] }
-  | { status: "error"; error: { code: string; message: string; issues?: { message: string; path?: (string | number)[] }[] } }
-
-export interface DiscoverEntry extends ManifestEntry {
-  available: boolean
-  /** How a call by this actor would be handled. */
-  mode?: "execute" | "handoff"
-  reason?: string
 }
 
 const json = (body: unknown, status = 200, headers?: HeadersInit): Response =>
@@ -85,7 +77,7 @@ class IdempotencyCache {
   }
 }
 
-function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): { message: string; path?: (string | number)[] }[] {
+function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
   // Messages and paths only: never echo the submitted values, which may be secret.
   return issues.map((issue) => {
     const path = issue.path?.map((segment) => {

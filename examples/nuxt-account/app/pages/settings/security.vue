@@ -1,6 +1,9 @@
 <template>
   <UContainer class="py-10">
-    <h1 id="password" class="text-2xl font-semibold">Change password</h1>
-    <!-- Phase 1: PasswordChangeForm bound to account.change-password via surface "password-form" -->
+    <NuxtLink to="/" class="text-sm text-muted hover:text-default">← Home</NuxtLink>
+    <section id="password" data-surface="password-form" class="mt-6">
+      <h1 class="mb-6 text-2xl font-semibold">Change password</h1>
+      <PasswordChangeForm />
+    </section>
   </UContainer>
 </template>

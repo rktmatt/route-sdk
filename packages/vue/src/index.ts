@@ -1,26 +1,69 @@
-import { createRouteAgent, type RouteAgent, type RouteAgentOptions, type SurfaceOpeners } from "@route-sdk/client"
-import { inject, onScopeDispose, type App, type InjectionKey } from "vue"
+import {
+  createRouteRuntime,
+  type ActResponse,
+  type RouteAgent,
+  type RouteRuntime,
+  type RouteRuntimeOptions,
+  type SurfaceOpeners,
+} from "@route-sdk/client"
+import { inject, onScopeDispose, ref, shallowRef, type App, type InjectionKey, type Ref, type ShallowRef } from "vue"
 
-export const routeAgentKey: InjectionKey<RouteAgent> = Symbol("route-sdk:agent")
+export const routeRuntimeKey: InjectionKey<RouteRuntime> = Symbol("route-sdk:runtime")
 
-export function createRouteSdk(options: RouteAgentOptions = {}): { agent: RouteAgent; install(app: App): void } {
-  const agent = createRouteAgent(options)
+export function createRouteSdk(options: RouteRuntimeOptions = {}): { runtime: RouteRuntime; agent: RouteAgent; install(app: App): void } {
+  const runtime = createRouteRuntime(options)
   return {
-    agent,
+    runtime,
+    agent: runtime.agent,
     install(app) {
-      app.provide(routeAgentKey, agent)
+      app.provide(routeRuntimeKey, runtime)
     },
   }
 }
 
+export function useRouteRuntime(): RouteRuntime {
+  const runtime = inject(routeRuntimeKey)
+  if (!runtime) throw new Error("Route SDK is not installed. Call app.use(createRouteSdk()).")
+  return runtime
+}
+
 export function useRouteAgent(): RouteAgent {
-  const agent = inject(routeAgentKey)
-  if (!agent) throw new Error("Route SDK is not installed. Call app.use(createRouteSdk()).")
-  return agent
+  return useRouteRuntime().agent
 }
 
 /** Register how this component tree can open a surface. Unregisters on scope dispose. */
 export function useSurface(id: string, openers: SurfaceOpeners): void {
-  const unregister = useRouteAgent().registerSurface(id, openers)
-  onScopeDispose(unregister)
+  onScopeDispose(useRouteRuntime().registerSurface(id, openers))
+}
+
+export interface UseCapability {
+  run(input: unknown, options?: { source?: string; idempotencyKey?: string }): Promise<ActResponse>
+  pending: Ref<boolean>
+  result: ShallowRef<ActResponse | null>
+}
+
+/**
+ * Call a capability from the app's own UI.
+ * Pass the UI SDK change `source`: a press made by an agent runs as the agent,
+ * so a user-owned capability hands off instead of running.
+ */
+export function useCapability(id: string, kind: "action" | "query" = "action"): UseCapability {
+  const runtime = useRouteRuntime()
+  const pending = ref(false)
+  const result = shallowRef<ActResponse | null>(null)
+
+  async function run(input: unknown, options: { source?: string; idempotencyKey?: string } = {}): Promise<ActResponse> {
+    pending.value = true
+    try {
+      result.value = await runtime.call(kind, id, input, {
+        actor: options.source === "agent" ? "agent" : "user",
+        ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+      })
+      return result.value
+    } finally {
+      pending.value = false
+    }
+  }
+
+  return { run, pending, result }
 }

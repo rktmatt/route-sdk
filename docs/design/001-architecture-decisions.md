@@ -145,6 +145,14 @@ The brief's argument holds. The user is already authenticated in their browser, 
 2. **WebMCP.** It registers `discover`, `open`, `query`, `act`, `resume` beside UI SDK's `snapshot`, `act`, `query` via `document.modelContext.registerTool`. When the browser does not provide `document.modelContext`, this does nothing. This is a browser API, not an MCP server, so it fits "no MCP required".
 3. **Same-origin HTTP.** `POST /_route/act` is used by the bridge internally. It is also reachable by out-of-page agents that hold a delegation grant (below).
 
+### Implementation notes (Phase 1)
+
+- **One object.** `act({ steps })` and `query({ text })` go to UI SDK. `act({ capability })` and `query({ capability })` go to the server. `snapshot` and `subscribe` are UI SDK's own.
+- **The bridge never acts as the user.** `createRouteRuntime()` returns `{ agent, call }`. Only `agent` is exposed to agents (`window.routeSdk`). `call` can act as the user and stays in app code.
+- **A handoff opens the surface.** On a handoff, `act` opens the surface and returns the UI SDK components that appeared. The agent can continue with `act({ steps })` on whatever the user leaves to it.
+- **The UI enforces ownership too, through UI SDK's change `source`.** A user-owned form cancels value changes whose `source` is `"agent"`. `useCapability().run(input, { source })` sends a press made by the agent as the agent, so the server returns a handoff instead of running the action. The server stays authoritative. The UI check gives the agent a clear, early refusal.
+- **Page events reach the agent without input.** The bridge emits `handoff.opened`, `action.completed` (with output) and `action.failed`. This previews the agent projection of §7 until the execution store exists.
+
 ### The security problem the brief doesn't name yet
 
 Same-origin plus the user's cookie means the agent **inherits the user's session**. That contradicts §8 of the brief ("the agent must never automatically inherit everything the human can access"). The fix is a **delegation grant**:
