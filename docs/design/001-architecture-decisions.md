@@ -211,7 +211,7 @@ Defaults: the owner is `user`. Agent visibility of action input is `"status"`. O
 
 The store is an **append-only event log with checkpoints**. Pinia and TanStack Query are client caches of UI state, so they are the wrong layer and need no adapters.
 
-Decision: core defines the event model and one interface. Two adapters ship.
+Decision: core defines the event model and one interface. Two adapters ship. The final shapes are in [005](./005-event-model.md): the event type is named `ExecutionEvent`, and `append` takes `(workflowId, events)`.
 
 ```ts
 interface ExecutionStore {
@@ -370,4 +370,4 @@ Follow the NuxtHub pattern: the project works on any host, and hosting platforms
 - Grant UX: how a user approves an agent once without a tiring prompt on every capability.
 - ~~Does WebMCP's `consequentialHint` map cleanly onto `confirm`/`irreversible`?~~ Settled in 002 §A.5.
 - Multi-tab: which tab receives `open()` when the workflow is shared.
-- Read UI SDK's "History and Undo" and "Run the Model on Your Server" docs before fixing the event model, to avoid duplicating them.
+- ~~Read UI SDK's "History and Undo" and "Run the Model on Your Server" docs before fixing the event model.~~ Done in 005: the store records capability calls only, and UI-level undo stays UI SDK's.
