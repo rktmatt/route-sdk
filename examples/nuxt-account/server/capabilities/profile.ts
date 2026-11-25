@@ -7,6 +7,9 @@ export default defineQuery({
   description: "Read the signed-in user's profile: display name, email and timezone.",
   input: z.object({}),
   owner: "shared",
+  // The home page greets the user by name, and stays current when an agent renames them.
+  live: true,
+  invalidatedBy: ["account.update-profile"],
   permission: ({ principal }) => principal.authenticated,
   surfaces: [{ id: "profile-form", kind: "page", href: "/settings/profile" }],
   handler: (_input, { principal, ctx }: HandlerContext<DemoContext>) => ({

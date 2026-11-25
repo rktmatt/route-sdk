@@ -1,21 +1,12 @@
 <script setup lang="ts">
-import type { RouteEvent } from "@route-sdk/client"
-import { onMounted, onUnmounted, ref } from "vue"
+import { computed } from "vue"
 
 // Deliberately no links to settings: an agent finds them through capabilities, not navigation.
-const { run } = useCapability("account.profile", "query")
-const name = ref<string>()
-let stop: (() => void) | undefined
-onMounted(async () => {
-  stop = useRouteAgent().onEvent((event: RouteEvent) => {
-    if (event.type === "action.completed" && event.capability === "account.update-profile") {
-      name.value = (event.output as { name: string }).name
-    }
-  })
-  const result = await run({})
-  if (result.status === "ok") name.value = (result.output as { name: string }).name
-})
-onUnmounted(() => stop?.())
+// Live: the server pushes the profile again whenever anyone updates it, the agent included.
+const { result } = useCapability("account.profile", "query", { live: true })
+const name = computed(() =>
+  result.value?.status === "ok" ? (result.value.output as { name: string }).name : undefined,
+)
 </script>
 
 <template>
