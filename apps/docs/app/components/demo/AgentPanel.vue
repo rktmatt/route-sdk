@@ -8,7 +8,8 @@ const { entries, clear } = useAgentActivity()
 
 interface Turn {
   id: number
-  prompt: string
+  /** Missing when the agent speaks on its own, like after a workflow it follows moves on. */
+  prompt?: string
   reply?: string
   tone?: "ok" | "handoff" | "refused" | "error"
 }
@@ -74,6 +75,20 @@ const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn,
     },
   },
   {
+    prompt: "I think my password leaked",
+    search: "recover",
+    async run() {
+      const result = await agent.act({ capability: "account.recover" })
+      if (result.status !== "handoff" || !result.workflowId) return { reply: failure(result), tone: "error" }
+      void followUp(result.workflowId)
+      return {
+        reply:
+          "Let's secure your account. I opened the password form: only you can fill it. I'll pick up when you're done.",
+        tone: "handoff",
+      }
+    },
+  },
+  {
     prompt: "Set my new password to correct-horse-42",
     search: "password",
     async run() {
@@ -87,6 +102,37 @@ const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn,
     },
   },
 ]
+
+/** Waits for a workflow the agent started to finish, then says what happened and what it would do next. */
+async function followUp(workflowId: string) {
+  let turn: Turn
+  try {
+    // resume() works from the workflow id alone: after a reload, or on another device.
+    const workflow = await agent.resume({ workflowId })
+    try {
+      while (!workflow.closed && (workflow.state.status === "waiting" || workflow.state.status === "running")) {
+        await workflow.changed()
+      }
+    } finally {
+      workflow.close()
+    }
+    const { status, error } = workflow.state
+    if (status === "completed") {
+      const { sessionsRevoked } = workflow.state.output as { sessionsRevoked: number }
+      const [next] = await agent.discover("notifications")
+      turn = {
+        id: ++nextId,
+        reply: `Your password is changed, and ${sessionsRevoked} other sessions were signed out. Next, I'd keep security alerts on (${next?.id ?? "notifications"}), so you hear about new sign-ins.`,
+        tone: "ok",
+      }
+    } else {
+      turn = { id: ++nextId, reply: error?.message ?? `The workflow stopped (${status}).`, tone: "error" }
+    }
+  } catch (cause) {
+    turn = { id: ++nextId, reply: cause instanceof Error ? cause.message : String(cause), tone: "error" }
+  }
+  transcript.value = [...transcript.value, turn]
+}
 
 async function play(scenario: (typeof scenarios)[number]) {
   if (busy.value) return
@@ -165,7 +211,9 @@ const kind: Record<string, string> = {
           agent.
         </li>
         <li v-for="turn in transcript" :key="turn.id" class="space-y-1.5">
-          <p class="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-1.5 text-inverted">{{ turn.prompt }}</p>
+          <p v-if="turn.prompt" class="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-1.5 text-inverted">
+            {{ turn.prompt }}
+          </p>
           <p v-if="!turn.reply" class="text-muted">Working…</p>
           <p v-else class="max-w-[90%] rounded-lg border px-3 py-1.5" :class="tone[turn.tone ?? 'ok']">
             {{ turn.reply }}

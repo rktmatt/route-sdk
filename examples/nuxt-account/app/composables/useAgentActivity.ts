@@ -58,6 +58,11 @@ function onRouteEvent(event: RouteEvent): void {
       if (event.actor === "user") handoffs.delete(event.capability)
       add({ kind: "done", text: `${event.capability} completed`, detail: `by ${event.actor}` })
       return
+    case "handoff.completed":
+      // From the workflow's stream: the person finished, in this tab or another one.
+      handoffs.delete(event.capability)
+      add({ kind: "done", text: `you finished ${event.capability}`, detail: event.workflowId })
+      return
     case "action.failed":
       add({ kind: "failed", text: `${event.capability} failed`, detail: `${event.code} · by ${event.actor}` })
   }
