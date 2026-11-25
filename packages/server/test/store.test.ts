@@ -87,12 +87,18 @@ describe("recording actions", () => {
     })
   })
 
-  it("records only the request of a handoff", async () => {
+  it("opens a workflow for a handoff and names it in the 202", async () => {
     const { act, store } = setup()
     const response = await act({ capability: "account.change-password", input: {} }, "agent")
+    const workflowId = response.headers.get(WORKFLOW_HEADER)!
+
     expect(response.status).toBe(202)
-    const events = await history(store, response.headers.get(WORKFLOW_HEADER)!)
-    expect(events.map((e) => [e.type, e.actor])).toEqual([["action.requested", { kind: "agent" }]])
+    expect(await response.json()).toMatchObject({ status: "handoff", workflowId })
+    const events = await history(store, workflowId)
+    expect(events.map((e) => [e.type, e.actor])).toEqual([
+      ["action.requested", { kind: "agent", onBehalfOf: "u1" }],
+      ["handoff.opened", { kind: "user", id: "u1" }],
+    ])
   })
 
   it("groups calls that name the same workflow", async () => {

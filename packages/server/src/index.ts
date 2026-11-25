@@ -4,6 +4,7 @@ import {
   authorize,
   buildManifest,
   createEvent,
+  isWorkflow,
   DEFAULT_BASE_PATH,
   MANIFEST_PATH,
   RouteError,
@@ -21,6 +22,7 @@ import {
 
 import { createMemoryEventBus, type EventBus } from "./events.ts"
 import { sseStream } from "./sse.ts"
+import { actorOf, createWorkflowEngine, StoreError } from "./workflows.ts"
 
 /** Response header naming the workflow an action's events were recorded under, when a store is set. */
 export const WORKFLOW_HEADER = "route-workflow"
@@ -128,6 +130,7 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  * - POST {base}/act                             run an action
  * - POST {base}/query                           run a query
  * - GET  {base}/live/{capability}?input=         stream a live query (SSE)
+ * - GET  {base}/workflows/{id}/events?after=     stream a workflow's events (SSE, needs a store)
  */
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
@@ -149,6 +152,9 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
   const events = options.events ?? createMemoryEventBus()
   const store = options.store
   if (store) assertStoreContract(store)
+  const workflow = options.capabilities.find(isWorkflow)
+  if (workflow && !store)
+    throw new TypeError(`Workflow "${workflow.id}" needs a store: pass \`store\` to createRouteHandler.`)
 
   const resolveContext = async (request: Request): Promise<ResolvedContext<Context>> =>
     options.context
@@ -188,13 +194,12 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     return json({ capabilities: entries })
   }
 
-  /** Authorize, validate and run one call. Never throws. */
-  async function evaluate(
+  /** Authorize and validate one call: the validated input, or the response that refuses it. */
+  async function admit(
     capability: Capability,
     principal: Principal,
-    ctx: Context,
     input: unknown,
-  ): Promise<[number, ActResponse]> {
+  ): Promise<{ value: unknown } | [number, ActResponse]> {
     const decision = await authorize(capability, principal)
     if (decision.type === "forbidden") {
       return [403, { status: "error", error: { code: "forbidden", message: `Not allowed (${decision.reason}).` } }]
@@ -227,8 +232,20 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       ]
     }
 
+    return { value: result.value }
+  }
+
+  /** Authorize, validate and run one call. Never throws. */
+  async function evaluate(
+    capability: Capability,
+    principal: Principal,
+    ctx: Context,
+    input: unknown,
+  ): Promise<[number, ActResponse]> {
+    const admitted = await admit(capability, principal, input)
+    if (Array.isArray(admitted)) return admitted
     try {
-      const output = await capability.handler(result.value, { principal, ctx })
+      const output = await capability.handler(admitted.value, { principal, ctx })
       return [200, { status: "ok", output: output ?? null }]
     } catch (error) {
       if (error instanceof RouteError) {
@@ -237,6 +254,54 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       options.onError?.(error, capability)
       return [500, { status: "error", error: { code: "internal_error", message: "The capability failed." } }]
     }
+  }
+
+  const publishCompleted = (capability: Capability, principal: Principal) =>
+    events.publish({
+      type: "action.completed",
+      capability: capability.id,
+      ...(principal.userId ? { userId: principal.userId } : {}),
+    })
+
+  const engine = store
+    ? createWorkflowEngine<Context>({
+        store,
+        capabilities: byId,
+        evaluate,
+        completed: publishCompleted,
+        onError: (error, capability) => options.onError?.(error, capability),
+      })
+    : undefined
+
+  async function workflowEvents(request: Request, url: URL, id: string): Promise<Response> {
+    if (!store || !engine) return fail(404, "not_found", "Workflows need a store.")
+    if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
+    const audience = readActor(request)
+    if (!audience) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
+    const afterParam = url.searchParams.get("after") ?? "0"
+    const after = Number(afterParam)
+    if (!/^\d+$/.test(afterParam) || !Number.isSafeInteger(after)) {
+      return fail(400, "invalid_after", "after must be a non-negative integer.")
+    }
+
+    const { principal } = await resolveContext(request)
+    let owner: { exists: boolean; owner?: string }
+    try {
+      owner = await engine.ownerOf(id)
+    } catch (error) {
+      // No capability to hand onError: this is a read of the workflow itself.
+      console.error("Route SDK: could not read workflow", id, error)
+      return fail(503, "store_unavailable", "Could not read the workflow.")
+    }
+    // Same answer whether it doesn't exist or isn't yours: an id alone reveals nothing.
+    if (!owner.exists || !principal.userId || owner.owner !== principal.userId) {
+      return fail(404, "unknown_workflow", "No such workflow.")
+    }
+
+    return sseStream((sink) => store.subscribe(id, { audience, after }, (event) => sink.send("event", event)), {
+      ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}),
+      signal: request.signal,
+    })
   }
 
   async function live(request: Request, url: URL, id: string): Promise<Response> {
@@ -352,7 +417,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         ? {
             store,
             workflowId: typeof body.workflowId === "string" ? body.workflowId : `wf_${crypto.randomUUID()}`,
-            actor: { kind: actor, ...(actor === "user" && principal.userId ? { id: principal.userId } : {}) },
+            actor: actorOf(principal),
             key: (suffix: string) =>
               typeof body.idempotencyKey === "string" ? { idempotencyKey: `${body.idempotencyKey}:${suffix}` } : {},
           }
@@ -360,6 +425,31 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const headers = recording ? { [WORKFLOW_HEADER]: recording.workflowId } : undefined
 
     const execute = async (): Promise<[number, ActResponse]> => {
+      try {
+        return await record()
+      } catch (error) {
+        if (!(error instanceof StoreError)) throw error
+        options.onError?.(error.cause, capability)
+        return [503, { status: "error", error: { code: "store_unavailable", message: "Could not record the call." } }]
+      }
+    }
+
+    const record = async (): Promise<[number, ActResponse]> => {
+      if (recording && engine && isWorkflow(capability)) {
+        const admitted = await admit(capability, principal, body.input)
+        // Refused or handed off: recorded below like any action.
+        if (!Array.isArray(admitted)) {
+          const result = await engine.start(recording.workflowId, capability, principal, ctx, admitted.value)
+          if (result[1].status === "ok") publishCompleted(capability, principal)
+          return result
+        }
+      }
+
+      const handingBack =
+        recording && engine && actor === "user" && typeof body.workflowId === "string"
+          ? await engine.hasOpenHandoff(body.workflowId, capability.id)
+          : false
+
       if (recording) {
         try {
           await recording.store.append(recording.workflowId, [
@@ -381,7 +471,17 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
 
       const result = await evaluate(capability, principal, ctx, body.input)
       const [, response] = result
-      if (recording && response.status !== "handoff") {
+      if (recording && engine && response.status === "handoff") {
+        return [202, await engine.openHandoff(recording.workflowId, capability, response.reason)]
+      }
+      if (recording && engine && handingBack && response.status === "ok") {
+        try {
+          await engine.handBack(recording.workflowId, capability, principal, ctx, response.output)
+        } catch (error) {
+          // The person's action ran: report its real result, and the gap in history to the app.
+          options.onError?.(error instanceof StoreError ? error.cause : error, capability)
+        }
+      } else if (recording && response.status !== "handoff") {
         try {
           await recording.store.append(recording.workflowId, [
             createEvent({
@@ -401,13 +501,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           options.onError?.(error, capability)
         }
       }
-      if (result[1].status === "ok" && kind === "action") {
-        events.publish({
-          type: "action.completed",
-          capability: capability.id,
-          ...(principal.userId ? { userId: principal.userId } : {}),
-        })
-      }
+      if (result[1].status === "ok" && kind === "action") publishCompleted(capability, principal)
       return result
     }
 
@@ -452,6 +546,12 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return request.method === "POST"
         ? run(request, url, route === "/act" ? "action" : "query")
         : fail(405, "method_not_allowed", "Use POST.")
+    }
+    const workflowRoute = /^\/workflows\/([^/]+)\/events$/.exec(route)
+    if (workflowRoute?.[1]) {
+      return request.method === "GET"
+        ? workflowEvents(request, url, decodeURIComponent(workflowRoute[1]))
+        : fail(405, "method_not_allowed", "Use GET.")
     }
     if (route.startsWith("/live/")) {
       return request.method === "GET"
