@@ -1,0 +1,273 @@
+import {
+  createEvent,
+  defineAction,
+  STORE_CONTRACT,
+  type ExecutionEventType,
+  type ExecutionStore,
+  type PendingEvent,
+  type ProjectedEvent,
+} from "@route-sdk/core"
+import { describe, expect, it, vi } from "vitest"
+import { z } from "zod"
+
+const profile = defineAction({
+  id: "conformance.update-profile",
+  description: "Conformance fixture.",
+  input: z.object({ name: z.string(), pin: z.string() }),
+  fields: { name: { visibility: { agent: "summary" } }, pin: { secret: true } },
+  owner: "shared",
+  permission: () => true,
+  handler: () => null,
+})
+
+function event(
+  workflowId: string,
+  overrides: { type?: ExecutionEventType; idempotencyKey?: string; name?: string } = {},
+): PendingEvent {
+  return createEvent({
+    workflowId,
+    type: overrides.type ?? "action.completed",
+    actor: { kind: "user", id: "u1" },
+    capability: profile,
+    data: { input: { name: overrides.name ?? "Ada", pin: "1234" }, output: { saved: true } },
+    ...(overrides.idempotencyKey ? { idempotencyKey: overrides.idempotencyKey } : {}),
+  })
+}
+
+async function collect(iterable: AsyncIterable<ProjectedEvent>): Promise<ProjectedEvent[]> {
+  const events: ProjectedEvent[] = []
+  for await (const item of iterable) events.push(item)
+  return events
+}
+
+export interface ConformanceOptions {
+  /** A store with no data. Called once per test. */
+  create: () => ExecutionStore | Promise<ExecutionStore>
+  /** Releases the store after each test. */
+  dispose?: (store: ExecutionStore) => void | Promise<void>
+}
+
+/**
+ * The `ExecutionStore` contract as tests (docs/design/005). Call it at the top level of a Vitest test file:
+ *
+ * ```ts
+ * runStoreConformance("my-store", { create: () => createMyStore() })
+ * ```
+ */
+export function runStoreConformance(name: string, options: ConformanceOptions): void {
+  let counter = 0
+  /** A fresh workflow id per use, so stores that keep data between tests still pass. */
+  const workflow = () => `wf_conformance_${Date.now().toString(36)}_${++counter}`
+
+  async function withStore(run: (store: ExecutionStore) => Promise<void>): Promise<void> {
+    const store = await options.create()
+    try {
+      await run(store)
+    } finally {
+      await options.dispose?.(store)
+    }
+  }
+
+  describe(`ExecutionStore conformance: ${name}`, () => {
+    it("implements this contract version", () =>
+      withStore(async (store) => {
+        expect(store.contract).toBe(STORE_CONTRACT)
+      }))
+
+    describe("append", () => {
+      it("assigns ids, times and gapless seq values across batches", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const first = await store.append(id, [event(id), event(id)])
+          const second = await store.append(id, [event(id)])
+
+          expect([...first, ...second].map((e) => e.seq)).toEqual([1, 2, 3])
+          expect(new Set([...first, ...second].map((e) => e.id)).size).toBe(3)
+          for (const stored of [...first, ...second]) {
+            expect(stored.workflowId).toBe(id)
+            expect(new Date(stored.at).toISOString()).toBe(stored.at)
+          }
+        }))
+
+      it("returns an empty list for an empty batch", () =>
+        withStore(async (store) => {
+          expect(await store.append(workflow(), [])).toEqual([])
+        }))
+
+      it("keeps workflows apart", () =>
+        withStore(async (store) => {
+          const a = workflow()
+          const b = workflow()
+          await store.append(a, [event(a), event(a)])
+          const [onlyB] = await store.append(b, [event(b)])
+          expect(onlyB?.seq).toBe(1)
+          expect(await collect(store.read(b, { audience: "user" }))).toHaveLength(1)
+        }))
+
+      it("rejects a batch holding another workflow's event, and stores none of it", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await expect(store.append(id, [event(id), event(workflow())])).rejects.toThrow(/workflow/i)
+          expect(await collect(store.read(id, { audience: "user" }))).toEqual([])
+        }))
+
+      it("does not append an idempotency key twice, in later batches or the same one", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const [original] = await store.append(id, [event(id, { idempotencyKey: "k1" })])
+          const again = await store.append(id, [
+            event(id, { idempotencyKey: "k1", name: "Other" }),
+            event(id, { idempotencyKey: "k2" }),
+            event(id, { idempotencyKey: "k2" }),
+          ])
+
+          expect(again.map((e) => e.seq)).toEqual([1, 2, 2])
+          expect(again[0]).toEqual(original)
+          expect(await collect(store.read(id, { audience: "user" }))).toHaveLength(2)
+        }))
+
+      it("scopes idempotency keys to their workflow", () =>
+        withStore(async (store) => {
+          const a = workflow()
+          const b = workflow()
+          await store.append(a, [event(a, { idempotencyKey: "k" })])
+          const [inB] = await store.append(b, [event(b, { idempotencyKey: "k" })])
+          expect(inB?.workflowId).toBe(b)
+        }))
+
+      it("doesn't let callers change stored events through the objects it returns", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const [stored] = await store.append(id, [event(id)])
+          if (stored?.data?.input) stored.data.input.name = "tampered"
+          const [read] = await collect(store.read(id, { audience: "user" }))
+          expect(read?.data?.input?.name).toBe("Ada")
+        }))
+    })
+
+    describe("read", () => {
+      it("yields events in seq order, after a given seq", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id), event(id), event(id)])
+          expect((await collect(store.read(id, { audience: "user" }))).map((e) => e.seq)).toEqual([1, 2, 3])
+          expect((await collect(store.read(id, { audience: "user", after: 1 }))).map((e) => e.seq)).toEqual([2, 3])
+        }))
+
+      it("yields nothing for an unknown workflow", () =>
+        withStore(async (store) => {
+          expect(await collect(store.read(workflow(), { audience: "user" }))).toEqual([])
+        }))
+
+      it("projects for the audience and never returns the policy", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id)])
+          const [asUser] = await collect(store.read(id, { audience: "user" }))
+          const [asAgent] = await collect(store.read(id, { audience: "agent" }))
+
+          expect(asUser?.data?.input).toEqual({ name: "Ada" })
+          expect(asAgent?.data?.input).toEqual({ name: { type: "string", length: 3 } })
+          expect(asUser).not.toHaveProperty("policy")
+          expect(asAgent).not.toHaveProperty("policy")
+          expect(JSON.stringify([asUser, asAgent])).not.toContain("1234")
+        }))
+    })
+
+    describe("checkpoints", () => {
+      it("returns null before the first checkpoint", () =>
+        withStore(async (store) => {
+          expect(await store.latest(workflow())).toBeNull()
+        }))
+
+      it("resumes from the latest checkpoint plus the events after it", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id), event(id)])
+          await store.checkpoint(id, { seq: 1, state: { step: "one" } })
+          await store.checkpoint(id, { seq: 2, state: { step: "two" } })
+          await store.append(id, [event(id, { type: "workflow.completed" })])
+
+          const latest = await store.latest(id)
+          expect(latest).toMatchObject({ workflowId: id, seq: 2, state: { step: "two" } })
+          expect(new Date(latest?.at ?? "").toISOString()).toBe(latest?.at)
+
+          const rest = await collect(store.read(id, { audience: "agent", after: latest?.seq ?? 0 }))
+          expect(rest.map((e) => [e.seq, e.type])).toEqual([[3, "workflow.completed"]])
+        }))
+
+      it("keeps the highest seq as latest, even when written out of order", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id), event(id)])
+          await store.checkpoint(id, { seq: 2, state: "late" })
+          await store.checkpoint(id, { seq: 1, state: "early" })
+          expect((await store.latest(id))?.state).toBe("late")
+        }))
+
+      it("rejects a checkpoint past the last event", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id)])
+          await expect(store.checkpoint(id, { seq: 5, state: null })).rejects.toThrow(/seq/i)
+        }))
+    })
+
+    describe("subscribe", () => {
+      it("delivers new events in order, projected, and stops on unsubscribe", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const received: ProjectedEvent[] = []
+          const stop = store.subscribe(id, { audience: "agent" }, (e) => received.push(e))
+
+          await store.append(id, [event(id), event(id)])
+          await vi.waitFor(() => expect(received.map((e) => e.seq)).toEqual([1, 2]))
+          expect(received[0]?.data?.input).toEqual({ name: { type: "string", length: 3 } })
+          expect(received[0]).not.toHaveProperty("policy")
+
+          stop()
+          await store.append(id, [event(id)])
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          expect(received).toHaveLength(2)
+        }))
+
+      it("replays the events after `after`, then continues live, with no gap or repeat", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          await store.append(id, [event(id), event(id), event(id)])
+          const received: number[] = []
+          const stop = store.subscribe(id, { audience: "user", after: 1 }, (e) => received.push(e.seq))
+          await store.append(id, [event(id)])
+
+          await vi.waitFor(() => expect(received).toEqual([2, 3, 4]))
+          stop()
+        }))
+
+      it("does not deliver other workflows' events", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const other = workflow()
+          const received: ProjectedEvent[] = []
+          const stop = store.subscribe(id, { audience: "user" }, (e) => received.push(e))
+          await store.append(other, [event(other)])
+          await store.append(id, [event(id)])
+
+          await vi.waitFor(() => expect(received).toHaveLength(1))
+          expect(received[0]?.workflowId).toBe(id)
+          stop()
+        }))
+
+      it("does not deliver an idempotent repeat", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const received: number[] = []
+          const stop = store.subscribe(id, { audience: "user" }, (e) => received.push(e.seq))
+          await store.append(id, [event(id, { idempotencyKey: "k" })])
+          await store.append(id, [event(id, { idempotencyKey: "k" }), event(id)])
+
+          await vi.waitFor(() => expect(received).toEqual([1, 2]))
+          stop()
+        }))
+    })
+  })
+}
