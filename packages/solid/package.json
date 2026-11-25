@@ -1,0 +1,44 @@
+{
+  "name": "@route-sdk/solid",
+  "version": "0.0.0",
+  "description": "Solid 2 provider and primitives for registering capability surfaces.",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/client": "workspace:*"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.3",
+    "@solidjs/babel-plugin": "^2.0.2",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.4",
+    "@ui-sdk/core": "0.1.0-beta.16",
+    "happy-dom": "^21.0.4",
+    "solid-js": "^2.0.4"
+  },
+  "peerDependencies": {
+    "@ui-sdk/solid": "^0.1.0-beta.16",
+    "solid-js": "^2.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@ui-sdk/solid": {
+      "optional": true
+    }
+  }
+}

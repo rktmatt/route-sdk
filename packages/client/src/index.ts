@@ -16,7 +16,13 @@ import { createTabs, type Tabs } from "./tabs.ts"
 import { openWorkflow, type WorkflowHandle } from "./workflows.ts"
 import { registerWebMcp, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
+export { DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
+
+/** The actor a press runs as, from a UI SDK change `source`: a press made by an agent runs as the agent. */
+export function actorFromSource(source: string | undefined): ActorKind {
+  return source === "agent" ? "agent" : "user"
+}
 export type { LiveQuery } from "./live.ts"
 export type { WorkflowHandle, WorkflowState } from "./workflows.ts"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
@@ -387,7 +393,13 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         observer.disconnect()
         clearTimeout(timer)
       }
-      observer.observe(document.documentElement, { childList: true, subtree: true })
+      // Attributes too: a surface can be an element already on the page that gains `data-surface` when shown.
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-surface"],
+      })
     })
   }
 

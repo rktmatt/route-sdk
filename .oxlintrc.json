@@ -178,6 +178,17 @@
         "typescript/no-base-to-string": "off",
         "typescript/no-unnecessary-type-assertion": "off"
       }
+    },
+    {
+      "files": ["examples/**"],
+      "rules": {
+        "import/no-unassigned-import": [
+          "error",
+          {
+            "allow": ["**/*.css", "@ui-sdk/web/*"]
+          }
+        ]
+      }
     }
   ]
 }

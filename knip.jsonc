@@ -18,6 +18,10 @@
         "app/composables/**/*.ts",
       ],
     },
+    "packages/web": {
+      // Optional peer dependency the page installs; kept as a devDependency for local development.
+      "ignoreDependencies": ["@ui-sdk/web"],
+    },
     "apps/docs": {
       // The docs app extends examples/nuxt-account as a Nuxt layer, so the layer's code runs with these dependencies.
       "ignoreDependencies": ["@nuxt/ui", "@route-sdk/nuxt", "@route-sdk/vue", "@ui-sdk/vue", "nuxt-account", "zod"],

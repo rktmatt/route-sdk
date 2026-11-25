@@ -1,0 +1,108 @@
+/* Layout shared by the framework examples. Components get their look from @ui-sdk/core/web.css. */
+@layer ui-sdk;
+
+:root {
+  color-scheme: light dark;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+  --muted: color-mix(in oklab, currentColor 60%, transparent);
+  --border: color-mix(in oklab, currentColor 18%, transparent);
+  --accent: #d97706;
+}
+
+body {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.app {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem;
+}
+
+.app header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 2rem;
+}
+
+.app nav {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.app a {
+  color: inherit;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.surface {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.surface h1,
+.surface h2 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 28rem;
+}
+
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.status {
+  font-size: 0.875rem;
+}
+.status[data-tone="error"] {
+  color: #dc2626;
+}
+
+/* A handed-off surface pulses until the user acts on it. */
+.handoff {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: handoff-pulse 1.6s ease-in-out 3;
+}
+.handoff-note {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
+  font-size: 0.875rem;
+}
+@keyframes handoff-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent) 40%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handoff {
+    animation: none;
+  }
+}

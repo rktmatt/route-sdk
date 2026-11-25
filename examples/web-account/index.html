@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Account · Web components</title>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div><strong>Account</strong> <span class="muted">· Web components + Route SDK</span></div>
+        <nav>
+          <a href="/" data-link>Home</a>
+          <a href="/settings/profile" data-link>Profile</a>
+          <a href="/settings/notifications" data-link>Notifications</a>
+          <a href="/settings/security" data-link>Security</a>
+        </nav>
+      </header>
+
+      <!-- Pages are <route-surface>s too: the router shows one by removing `hidden`. -->
+      <route-surface surface="home" data-path="/" hidden>
+        <section class="surface">
+          <h1>Welcome back</h1>
+          <p>
+            Ask an agent to rename you, change your notifications or your password. It finds what this app can do
+            through <code>window.routeSdk</code>, not by clicking around.
+          </p>
+          <p class="muted">
+            Try <code>await routeSdk.discover()</code> in the console. Notifications open in place, as an embedded
+            surface, on any page.
+          </p>
+        </section>
+      </route-surface>
+
+      <route-surface surface="profile-form" capability="account.update-profile" data-path="/settings/profile" hidden>
+        <section class="surface">
+          <h1>Profile</h1>
+          <form class="form" id="profile" novalidate>
+            <ui-field name="name">
+              <ui-field-label>Display name</ui-field-label>
+              <ui-input id="profile-name"><input /></ui-input>
+              <ui-field-error match id="profile-error"></ui-field-error>
+            </ui-field>
+            <ui-field name="email">
+              <ui-field-label>Email</ui-field-label>
+              <ui-input id="profile-email"><input readonly /></ui-input>
+              <ui-field-description>Contact support to change your email.</ui-field-description>
+            </ui-field>
+            <ui-field name="timezone">
+              <ui-field-label>Timezone</ui-field-label>
+              <ui-segmented-control id="profile-timezone">
+                <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                <ui-segmented-control-item value="Europe/Paris">Paris</ui-segmented-control-item>
+                <ui-segmented-control-item value="Europe/London">London</ui-segmented-control-item>
+                <ui-segmented-control-item value="America/New_York">New York</ui-segmented-control-item>
+                <ui-segmented-control-item value="Asia/Tokyo">Tokyo</ui-segmented-control-item>
+              </ui-segmented-control>
+            </ui-field>
+            <ui-button id="profile-save"><button>Save profile</button></ui-button>
+            <p role="status" class="status" id="profile-status"></p>
+          </form>
+        </section>
+      </route-surface>
+
+      <!-- Embedded: an agent's handoff opens it right here. It is also the /settings/notifications page. -->
+      <route-surface
+        surface="notifications-panel"
+        capability="account.update-notifications"
+        data-path="/settings/notifications"
+        hidden
+      >
+        <section class="surface">
+          <h2>Notifications</h2>
+          <form class="form" id="notifications" novalidate>
+            <ui-field name="securityAlerts" class="row">
+              <ui-field-label>Security alerts</ui-field-label>
+              <ui-switch id="security-alerts"><ui-switch-thumb></ui-switch-thumb></ui-switch>
+            </ui-field>
+            <ui-field name="productUpdates" class="row">
+              <ui-field-label>Product updates</ui-field-label>
+              <ui-switch id="product-updates"><ui-switch-thumb></ui-switch-thumb></ui-switch>
+            </ui-field>
+            <ui-field name="digest">
+              <ui-field-label>Activity digest</ui-field-label>
+              <ui-segmented-control id="digest">
+                <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                <ui-segmented-control-item value="daily">Daily</ui-segmented-control-item>
+                <ui-segmented-control-item value="weekly">Weekly</ui-segmented-control-item>
+                <ui-segmented-control-item value="never">Never</ui-segmented-control-item>
+              </ui-segmented-control>
+              <ui-field-description>A summary of what happened on your account.</ui-field-description>
+            </ui-field>
+            <ui-button id="notifications-save"><button>Save notifications</button></ui-button>
+            <p role="status" class="status" id="notifications-status"></p>
+          </form>
+        </section>
+      </route-surface>
+
+      <route-surface surface="password-form" capability="account.change-password" data-path="/settings/security" hidden>
+        <section class="surface">
+          <h1>Change password</h1>
+          <form class="form" id="password" novalidate>
+            <ui-field name="current">
+              <ui-field-label>Current password</ui-field-label>
+              <ui-password-input auto-complete="current-password" required>
+                <input />
+                <ui-password-input-toggle
+                  ><button aria-label="Show current password">Show</button></ui-password-input-toggle
+                >
+              </ui-password-input>
+            </ui-field>
+            <ui-field name="next">
+              <ui-field-label>New password</ui-field-label>
+              <ui-password-input auto-complete="new-password" required>
+                <input />
+                <ui-password-input-toggle
+                  ><button aria-label="Show new password">Show</button></ui-password-input-toggle
+                >
+              </ui-password-input>
+              <ui-field-description>At least 12 characters.</ui-field-description>
+            </ui-field>
+            <ui-field name="confirmation">
+              <ui-field-label>Confirm password</ui-field-label>
+              <ui-password-input auto-complete="new-password" required>
+                <input />
+                <ui-password-input-toggle
+                  ><button aria-label="Show confirmation">Show</button></ui-password-input-toggle
+                >
+              </ui-password-input>
+            </ui-field>
+            <ui-button id="password-save"><button>Change password</button></ui-button>
+            <p role="status" class="status" id="password-status"></p>
+          </form>
+        </section>
+      </route-surface>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

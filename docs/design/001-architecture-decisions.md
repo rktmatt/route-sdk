@@ -34,7 +34,7 @@ UI SDK is a browser-only behavior kernel plus an in-page agent bridge.
 @route-sdk/core       define*, types, policy evaluation, manifest builder, event model (zero runtime deps)
 @route-sdk/server     fetch-standard handler: (Request) => Response — mounts in Next, Nuxt, Hono, SvelteKit, …
 @route-sdk/client     browser bridge: wraps @ui-sdk/*/agent, adds discover/open/act/resume, WebMCP registration
-@route-sdk/vue        surface registration composables (+ react, svelte, solid later)
+@route-sdk/vue        surface registration composables; react, next, svelte, solid and web (custom elements) adapters
 @route-sdk/nuxt       Nuxt module: mounts the server handler in Nitro, auto-imports server/capabilities/,
                       injects the manifest <link>, wires surfaces to the Nuxt router, installs the client bridge
 @route-sdk/store-*    execution store adapters: memory (dev/test), sql (prod)
