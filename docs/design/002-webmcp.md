@@ -91,15 +91,22 @@ The right column is Route SDK's product. The left column is plumbing Route SDK s
   ```sh
   pnpm install
   pnpm build
-  pnpm typecheck
-  pnpm test
+  pnpm check
   ```
 
-- Do the tasks **in order**. Run `pnpm build && pnpm typecheck && pnpm test` after each task. Do not start the next task while the current one fails.
+- Do the tasks **in order**. Run `pnpm build && pnpm check` after each task. `pnpm check` runs formatting, lint (oxlint), typecheck, unused-code detection (knip) and tests. Do not start the next task while the current one fails.
 - Do not add dependencies. Do not add compatibility shims for the old manifest shape.
 - Server packages (`core`, `server`) must never import `@ui-sdk/*`. Only `client` may.
 - Do not change UI SDK files in `node_modules`.
-- Keep code style: no semicolons, double quotes, 2-space indent, `.ts` extensions in relative imports inside `src`.
+- Formatting is owned by oxfmt (`pnpm format`). Keep `.ts` extensions in relative imports inside `src`.
+- The repo has Claude Code hooks. After each file edit, a hook formats and lints that file and sends back lint errors. Before you stop, another hook runs lint, typecheck and knip. Fix what they report at the root cause. Do not add `oxlint-disable` comments unless a rule is wrong for that line, and then explain why after ` -- `.
+- Rules that matter for this plan:
+  - **No unused variables.** Do not declare anything a later task will use. Add it in the task that uses it.
+  - **No unused exports (knip).** Export only what `index.ts` re-exports or a test imports.
+  - **No floating promises.** Every promise is awaited, returned, ended with `.catch(...)` or prefixed with `void`.
+  - **No non-null assertions (`!`) in `src`.** Tests may use them.
+  - **Type-only imports use `import type`.**
+  - **`console` only as `console.warn` or `console.error`** in `src`.
 - Commit once per task with a Conventional Commits message, on a branch named `feat/webmcp`. Do not push.
 
 ## B.1 Task 1 — Core: WebMCP-shaped manifest entries
@@ -146,7 +153,7 @@ Files: `packages/core/src/define.ts`, `packages/core/src/manifest.ts`, `packages
    - `buildManifest(...).manifest === "route-sdk/2"`.
    - `inputSchema` holds the JSON Schema, and the key `input` is absent.
 
-Acceptance: build, typecheck and tests pass. `grep -rn "route-sdk/1" packages examples` returns nothing (update test fixtures, such as `manifest` in `packages/client/test/runtime.test.ts`).
+Acceptance: `pnpm build && pnpm check` passes. `grep -rn "route-sdk/1" packages examples` returns nothing (update test fixtures, such as `manifest` in `packages/client/test/runtime.test.ts`).
 
 ## B.2 Task 2 — Client: abort signal and deferred open
 
@@ -172,8 +179,7 @@ WebMCP passes an `AbortSignal` to `execute`, and a full page load during a tool 
      ```
 
    The draft must still be stored before returning (it already is: `storeDraft` runs first).
-3. Expose whether navigation stays in the document. Add a private constant in `createRouteRuntime`: `const navigatesInPlace = options.navigate !== undefined`. The Nuxt plugin passes `navigateTo`, so Nuxt apps navigate in place. The default `location.assign` does not.
-4. Tests:
+3. Tests:
    - `act({ capability, signal })` passes the signal to fetch (assert `fetch.mock.calls[0][1].signal`).
    - An aborted signal yields `error.code === "aborted"`. Use a fake fetch that rejects with `new DOMException("aborted", "AbortError")` when `init.signal.aborted`.
    - `open: "deferred"` returns without `opened`, and `navigate` is called after `await new Promise((r) => setTimeout(r, 0))`.
@@ -199,8 +205,8 @@ export interface WebMcpTool {
   execute: (input: Record<string, unknown>, options: { signal: AbortSignal }) => Promise<unknown>
 }
 
-/** The part of WebMCP's `ModelContext` Route SDK uses. */
-export interface ModelContextLike {
+/** The part of WebMCP's `ModelContext` Route SDK uses. Not exported: only this file needs it, and knip flags unused exports. */
+interface ModelContextLike {
   registerTool(tool: WebMcpTool, options?: { signal?: AbortSignal }): Promise<void> | void
 }
 
@@ -348,6 +354,7 @@ Behaviour of `registerWebMcp`:
 
 - `RouteRuntimeOptions` gains `webmcp?: boolean | WebMcpOptions`. Doc comment: `Register capabilities and UI SDK's tools with the browser's agent through WebMCP, where the browser has it. Off by default.`
 - `RouteRuntime` gains `readonly webmcp: WebMcpRegistration | undefined`.
+- Near the top of `createRouteRuntime`, beside `navigate`, add `const navigatesInPlace = options.navigate !== undefined`. The Nuxt plugin passes `navigateTo`, so Nuxt apps navigate in place. The default `location.assign` does not. It belongs in this task, not Task 2, because this is where it is first read: an unused variable fails lint.
 - At the end of `createRouteRuntime`, beside the `exposeOnWindow` block:
 
   ```ts
@@ -400,7 +407,7 @@ Cases:
 10. `refresh()` after discovery changes replaces the tool set: old tools' signals are aborted, new ones are live.
 11. A discovery failure on refresh keeps the previous tools live.
 12. An `action.completed` event triggers a refresh after the debounce. Use `vi.useFakeTimers()`.
-13. `route_open` is registered only when some available entry has surfaces, and its `enum` lists exactly those ids.
+13. `route_open` is registered only when some available entry has surfaces, and its `enum` lists exactly those ids. Refer to it as `OPEN_TOOL` imported from `../src/webmcp.ts`, which also keeps that export used for knip.
 14. `stop()` leaves no live tools.
 15. `registerTool` rejecting with `NotAllowedError` logs nothing (`vi.spyOn(console, "warn")`).
 16. UI tools: with `uiTools` default, `snapshot`, `act` and `query` are registered. With `uiTools: false`, they are not. UI SDK's `registerTools` reads `document.modelContext` itself, so the fake must exist before `createRouteRuntime` runs.
@@ -467,7 +474,7 @@ This cannot run in CI. Do it if a Chrome build with WebMCP is available. Otherwi
 
 ## B.7 Done means
 
-- `pnpm build && pnpm typecheck && pnpm test` pass.
+- `pnpm build && pnpm check` passes.
 - `grep -rn "modelContext" packages/*/src` matches only `packages/client/src/webmcp.ts`.
 - `grep -rn "@ui-sdk" packages/core packages/server` matches nothing.
 - The example app runs with `webmcp: true` in a browser without WebMCP, with no console errors.
