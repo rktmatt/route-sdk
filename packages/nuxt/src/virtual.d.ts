@@ -13,3 +13,9 @@ declare module "#route-sdk/options" {
   const options: { basePath: string; allowedOrigins?: string[] }
   export default options
 }
+
+declare module "#route-sdk/store" {
+  import type { ExecutionStore } from "@route-sdk/core"
+  const store: ExecutionStore | undefined
+  export default store
+}

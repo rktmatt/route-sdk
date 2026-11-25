@@ -19,6 +19,11 @@ export interface ModuleOptions {
   capabilitiesDir: string
   /** File (relative to the server dir, without extension) whose default export resolves the principal from a Request. */
   contextFile: string
+  /**
+   * File (relative to the server dir, without extension) whose default export is an `ExecutionStore`. When present,
+   * actions are recorded, handoffs open workflows, and `defineWorkflow` capabilities can run.
+   */
+  storeFile: string
   /** Path prefix for Route SDK endpoints. */
   basePath: string
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. */
@@ -40,6 +45,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   defaults: {
     capabilitiesDir: "capabilities",
     contextFile: "route-context",
+    storeFile: "route-store",
     basePath: DEFAULT_BASE_PATH,
     allowedOrigins: [],
     exposeOnWindow: false,
@@ -81,6 +87,17 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       async getContents() {
         for (const dir of serverDirs) {
           const file = await resolvePath(join(dir, options.contextFile))
+          if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
+        }
+        return "export default undefined\n"
+      },
+    })
+
+    addServerTemplate({
+      filename: "#route-sdk/store",
+      async getContents() {
+        for (const dir of serverDirs) {
+          const file = await resolvePath(join(dir, options.storeFile))
           if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
         }
         return "export default undefined\n"

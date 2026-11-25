@@ -3,11 +3,13 @@ import { defineEventHandler, sendWebResponse, toWebRequest, type EventHandler } 
 import { capabilities } from "#route-sdk/capabilities"
 import context from "#route-sdk/context"
 import options from "#route-sdk/options"
+import store from "#route-sdk/store"
 
 const routeHandler = createRouteHandler({
   ...options,
   capabilities,
   ...(context ? { context } : {}),
+  ...(store ? { store } : {}),
 })
 
 const handler: EventHandler = defineEventHandler(async (event) => {
