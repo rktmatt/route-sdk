@@ -15,6 +15,8 @@ export interface EventActor {
   kind: ActorKind
   /** The user's id, or an agent's once grants identify it. */
   id?: string
+  /** For an agent: the user whose session it acted in. */
+  onBehalfOf?: string
 }
 
 export interface EventData {

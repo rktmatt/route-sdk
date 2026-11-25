@@ -36,6 +36,8 @@ export interface ManifestEntry {
   irreversible?: boolean
   live?: boolean
   invalidatedBy?: string[]
+  /** A workflow: its steps may wait for the person. */
+  workflow?: boolean
 }
 
 export interface Manifest {
@@ -70,6 +72,7 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
   if (capability.kind === "action") {
     if (capability.confirm) entry.confirm = true
     if (capability.irreversible) entry.irreversible = true
+    if (capability.workflow) entry.workflow = true
   } else {
     if (capability.live) entry.live = true
     if (capability.invalidatedBy?.length) entry.invalidatedBy = [...capability.invalidatedBy]

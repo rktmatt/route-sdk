@@ -12,7 +12,14 @@ export interface Issue {
 /** Body of every `/act` and `/query` response. */
 export type ActResponse =
   | { status: "ok"; output: unknown }
-  | { status: "handoff"; reason: "user-owned" | "confirm"; capability: string; surfaces: ManifestEntry["surfaces"] }
+  | {
+      status: "handoff"
+      reason: "user-owned" | "confirm"
+      capability: string
+      surfaces: ManifestEntry["surfaces"]
+      /** With a store: the workflow that records this handoff. Send it back with the person's own call. */
+      workflowId?: string
+    }
   | { status: "error"; error: { code: string; message: string; issues?: Issue[] } }
 
 export interface DiscoverEntry extends ManifestEntry {

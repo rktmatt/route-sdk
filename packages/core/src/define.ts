@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec"
+import type { WorkflowRun } from "./workflow.ts"
 
 /** Who may perform a capability or workflow step. See docs/design/001 §6. */
 export type Owner = "agent" | "user" | "shared" | "system"
@@ -107,6 +108,8 @@ export interface Action<
   kind: "action"
   owner: Owner
   version: number
+  /** Set by `defineWorkflow`: the steps the server's engine runs instead of `handler`. */
+  workflow?: WorkflowRun<StandardSchemaV1.InferOutput<In>, Out, Context>
 }
 
 // `any` is needed here: `unknown` would make handler parameters contravariant and reject every concrete capability.
