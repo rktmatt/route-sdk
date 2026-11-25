@@ -149,6 +149,87 @@ describe("agent.act on a capability", () => {
     expect(navigate).toHaveBeenCalledWith("/settings/security")
   })
 
+  describe("modal surfaces", () => {
+    const modal = [...surfaces, { id: "password-form", kind: "modal" as const }]
+    const withModal = () =>
+      fakeFetch({
+        "/.well-known/agent-capabilities.json": () => ({
+          ...manifest,
+          capabilities: [{ id: "account.change-password", surfaces: modal }],
+        }),
+      })
+    const mountSurface = (delay: number) =>
+      setTimeout(() => {
+        const root = document.createElement("div")
+        root.dataset.surface = "password-form"
+        document.body.append(root)
+      }, delay)
+
+    it("waits for an opener that resolves once mounted", async () => {
+      const runtime = createRouteRuntime({ fetch: withModal(), navigate: vi.fn(), ui: fakeUi(() => []) })
+      runtime.registerSurface("password-form", {
+        modal: () => new Promise<void>((resolve) => setTimeout(() => (mountSurface(0), resolve()), 5)),
+      })
+
+      const opened = await runtime.agent.open("account.change-password")
+
+      expect(opened.surface.kind).toBe("modal")
+      expect(document.querySelector('[data-surface="password-form"]')).not.toBeNull()
+    })
+
+    it("does not wait for an opener whose promise settles on close", async () => {
+      const runtime = createRouteRuntime({ fetch: withModal(), ui: fakeUi(() => []) })
+      runtime.registerSurface("password-form", {
+        modal: () => {
+          mountSurface(5)
+          return new Promise(() => {}) // Like Nuxt UI's overlay.open(): settles when the modal closes.
+        },
+      })
+
+      await expect(runtime.agent.open("account.change-password")).resolves.toMatchObject({
+        surface: { kind: "modal" },
+      })
+    })
+
+    it("fails when the opener fails", async () => {
+      const runtime = createRouteRuntime({ fetch: withModal(), ui: fakeUi(() => []) })
+      runtime.registerSurface("password-form", { modal: () => Promise.reject(new Error("no overlay")) })
+      await expect(runtime.agent.open("account.change-password")).rejects.toThrow("no overlay")
+    })
+
+    it("falls back to href when no opener is registered", async () => {
+      const navigate = vi.fn(() => mountSurface(0))
+      const runtime = createRouteRuntime({ fetch: withModal(), navigate, ui: fakeUi(() => []) })
+
+      const opened = await runtime.agent.open("account.change-password")
+
+      expect(navigate).toHaveBeenCalledWith("/settings/security")
+      expect(opened.surface.kind).toBe("page")
+    })
+
+    it("returns only the components the modal brought, not the page behind it", async () => {
+      const behind: AgentComponent = { ref: "c1", component: "input", label: "Display name", actions: ["setValue"] }
+      const inModal: AgentComponent = {
+        ref: "c2",
+        component: "password-input",
+        label: "New password",
+        actions: ["setValue"],
+      }
+      let page = [behind]
+      const runtime = createRouteRuntime({ fetch: withModal(), ui: fakeUi(() => page) })
+      runtime.registerSurface("password-form", {
+        modal: () => {
+          page = [behind, inModal]
+          mountSurface(0)
+        },
+      })
+
+      const opened = await runtime.agent.open("account.change-password")
+
+      expect(opened.components).toEqual([inModal])
+    })
+  })
+
   it("fails clearly when a surface never mounts", async () => {
     const fetch = fakeFetch({ "/.well-known/agent-capabilities.json": () => manifest })
     const { agent } = createRouteRuntime({ fetch, navigate: () => {}, ui: fakeUi(() => []), openTimeoutMs: 20 })

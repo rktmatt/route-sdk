@@ -19,7 +19,11 @@ export type UiAgent = ReturnType<typeof createAgent>
 type UiActResult = Awaited<ReturnType<UiAgent["act"]>>
 type UiQueryResult = Awaited<ReturnType<UiAgent["query"]>>
 
-/** Client-side opener for a surface. May return a promise that resolves once the surface is mounted. */
+/**
+ * Client-side opener for a surface. `open()` waits for the surface's `data-surface` root to appear, so what the
+ * opener returns is ignored, except a rejection. A promise that settles only on close, like Nuxt UI's
+ * `overlay.open()`, is fine.
+ */
 export type SurfaceOpener = () => unknown
 
 export interface SurfaceOpeners {
@@ -263,10 +267,17 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
     if (!alreadyShown) {
       const opener = withOpener && withOpener.kind !== "page" ? surfaces.get(surface.id)?.[withOpener.kind] : undefined
-      if (opener) await opener()
-      else if (surface.href) await navigate(surface.href)
-      else throw new Error(`Surface "${surface.id}" has neither a registered opener nor an href.`)
-      await waitForSurface(surface.id)
+      if (opener) {
+        // Only a failure matters: the surface's root appearing is what says it opened.
+        const failed = Promise.resolve()
+          .then(opener)
+          .then(() => new Promise<never>(() => {}))
+        failed.catch(() => {})
+        await Promise.race([waitForSurface(surface.id), failed])
+      } else if (surface.href) {
+        await navigate(surface.href)
+        await waitForSurface(surface.id)
+      } else throw new Error(`Surface "${surface.id}" has neither a registered opener nor an href.`)
       await nextFrame()
     }
 
