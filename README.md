@@ -15,10 +15,25 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 | `@route-sdk/client`            | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
 | `@route-sdk/vue`               | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent`  |
 | `@route-sdk/nuxt`              | Nuxt module wiring server, client and router                       |
+| `@route-sdk/react`             | `<RouteSdkProvider>` and the same hooks for React 19               |
+| `@route-sdk/next`              | App Router route handlers / `proxy.ts`, router-wired provider      |
+| `@route-sdk/svelte`            | Svelte 5 helpers, and a SvelteKit `handle` (`/kit`)                |
+| `@route-sdk/solid`             | `<RouteSdkProvider>` and primitives for Solid 2                    |
+| `@route-sdk/web`               | `<route-surface>` custom element and plain functions, no framework |
 | `@route-sdk/store-memory`      | In-memory execution store for development and tests                |
 | `@route-sdk/store-conformance` | Test suite every execution store adapter runs                      |
 
-`examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI).
+`examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI). The same account app exists for every adapter, sharing its capabilities, demo store and styles through `examples/account-shared`:
+
+| Example                   | Run               | Port | Shows                                                                            |
+| ------------------------- | ----------------- | ---- | -------------------------------------------------------------------------------- |
+| `examples/react-account`  | `pnpm dev:react`  | 5173 | React 19 + Vite; endpoints served by a Vite plugin                               |
+| `examples/next-account`   | `pnpm dev:next`   | 3001 | App Router route handlers, `proxy.ts` session, router-wired provider             |
+| `examples/svelte-account` | `pnpm dev:svelte` | 5176 | SvelteKit `handle`, `setRouteSdk` with `goto`                                    |
+| `examples/solid-account`  | `pnpm dev:solid`  | 5174 | Solid 2 + Vite                                                                   |
+| `examples/web-account`    | `pnpm dev:web`    | 5175 | `<route-surface>` pages, and an embedded notifications panel that opens in place |
+
+Each has a profile (shared action, live update), notifications (`confirm` handoff, pre-filled from the agent's draft) and a password form (user-owned: agent input is refused).
 
 ## Development
 
