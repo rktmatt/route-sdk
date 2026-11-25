@@ -10,9 +10,11 @@ import {
   type Surface,
 } from "@route-sdk/core"
 import { createAgent, type AgentComponent, type AgentStep } from "@ui-sdk/core/agent"
+import { openLiveQuery, type LiveQuery } from "./live.ts"
 import { registerWebMcp, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type { ActResponse, DiscoverEntry }
+export type { LiveQuery } from "./live.ts"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type UiAgent = ReturnType<typeof createAgent>
@@ -108,6 +110,8 @@ export interface RouteAgent {
     signal?: AbortSignal
   }): Promise<CapabilityActResult>
   query(input: { text?: string; within?: string; kind?: string }): Promise<UiQueryResult>
+  /** A live query: the current result, then each update the server pushes. */
+  query(input: { capability: string; input?: unknown; live: true }): LiveQuery
   query(input: { capability: string; input?: unknown; signal?: AbortSignal }): Promise<ActResponse>
   /** UI SDK value changes on the page. */
   subscribe: UiAgent["subscribe"]
@@ -127,6 +131,8 @@ export interface RouteRuntime {
     input: unknown,
     options: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse>
+  /** Subscribe to a live query as anyone, including the user. Keep it in app code, like `call`. */
+  live(capability: string, input: unknown, options: { actor: ActorKind }): LiveQuery
   registerSurface(id: string, openers: SurfaceOpeners): () => void
   /**
    * The input an agent sent with a call that was handed off, minus secret fields, for the surface to
@@ -196,6 +202,17 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       else emit({ type: "handoff.requested", capability, reason: body.reason })
     }
     return body
+  }
+
+  function live(capability: string, input: unknown, { actor }: { actor: ActorKind }): LiveQuery {
+    const url = `${basePath}/live/${encodeURIComponent(capability)}?input=${encodeURIComponent(JSON.stringify(input ?? {}))}`
+    return openLiveQuery((signal) =>
+      fetchImpl(url, {
+        credentials: "same-origin",
+        headers: { accept: "text/event-stream", [ACTOR_HEADER]: actor },
+        signal,
+      }),
+    )
   }
 
   function manifest(): Promise<Manifest> {
@@ -456,10 +473,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         : traced("act", input.capability, () => actOnCapability(input), responseOutcome)) as RouteAgent["act"],
     query: ((
       input:
-        | { capability: string; input?: unknown; signal?: AbortSignal }
+        | { capability: string; input?: unknown; signal?: AbortSignal; live?: boolean }
         | { text?: string; within?: string; kind?: string },
-    ) =>
-      "capability" in input
+    ) => {
+      if ("capability" in input && input.live) {
+        emit({ type: "agent.called", method: "query", target: input.capability, outcome: "live", ms: 0 })
+        return live(input.capability, input.input, { actor: "agent" })
+      }
+      return "capability" in input
         ? traced(
             "query",
             input.capability,
@@ -475,7 +496,8 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
             input.within ?? input.text ?? input.kind,
             () => ui().query(input),
             (found) => ("error" in found ? "error" : `${found.length} found`),
-          )) as RouteAgent["query"],
+          )
+    }) as RouteAgent["query"],
     subscribe: (listener) => ui().subscribe(listener),
     onEvent,
   }
@@ -499,6 +521,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     },
     webmcp,
     call,
+    live,
     takeDraft(capability) {
       const draft = drafts.get(capability)
       drafts.delete(capability)
