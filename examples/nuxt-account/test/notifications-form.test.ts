@@ -17,7 +17,7 @@ function setup() {
         return { status: "handoff", reason: "confirm", capability: call.body.capability, surfaces: [] }
       return { status: "ok", output: call.body.input }
     },
-    { manifest: "route-sdk/1", capabilities: [{ id: "account.update-notifications", secretFields: [], surfaces: [] }] },
+    { manifest: "route-sdk/2", capabilities: [{ id: "account.update-notifications", secretFields: [], surfaces: [] }] },
   )
   const sdk = createRouteSdk({ fetch: server.fetch, ui })
   return {

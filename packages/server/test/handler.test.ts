@@ -105,7 +105,7 @@ describe("manifest", () => {
     expect(response!.headers.get("cache-control")).toContain("public")
     const manifest = await response!.json()
 
-    expect(manifest.manifest).toBe("route-sdk/1")
+    expect(manifest.manifest).toBe("route-sdk/2")
     const entry = manifest.capabilities.find((c: { id: string }) => c.id === "account.change-password")
     expect(entry).toMatchObject({
       kind: "action",
@@ -114,7 +114,7 @@ describe("manifest", () => {
       secretFields: ["current", "next"],
       surfaces: [{ id: "password-form", kind: "page" }],
     })
-    expect(entry.input).toMatchObject({ type: "object", required: ["current", "next"] })
+    expect(entry.inputSchema).toMatchObject({ type: "object", required: ["current", "next"] })
   })
 
   it("omits system-owned capabilities", async () => {

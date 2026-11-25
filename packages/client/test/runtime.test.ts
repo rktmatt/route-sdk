@@ -4,7 +4,7 @@ import { createRouteRuntime, type RouteEvent, type UiAgent } from "../src/index.
 
 const surfaces = [{ id: "password-form", kind: "page" as const, href: "/settings/security" }]
 const manifest = {
-  manifest: "route-sdk/1",
+  manifest: "route-sdk/2",
   capabilities: [{ id: "account.change-password", kind: "action", surfaces }],
 }
 
@@ -136,7 +136,7 @@ describe("handoff drafts", () => {
     const fetch = fakeFetch({
       "/_route/act": handoff,
       "/.well-known/agent-capabilities.json": () => ({
-        manifest: "route-sdk/1",
+        manifest: "route-sdk/2",
         capabilities: [{ id: "account.update-notifications", secretFields: ["pin"], surfaces: [] }],
       }),
     })

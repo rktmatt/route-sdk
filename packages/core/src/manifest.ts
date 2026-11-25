@@ -1,16 +1,35 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec"
 import type { Capability, FieldPolicy, Owner, Surface } from "./define.ts"
 
-export const MANIFEST_VERSION = "route-sdk/1"
+export const MANIFEST_VERSION = "route-sdk/2"
+
+/** WebMCP tool annotations (WebMCP draft, `ToolAnnotations`). */
+export interface ToolAnnotations {
+  readOnlyHint: boolean
+  consequentialHint: boolean
+  untrustedContentHint: boolean
+}
+
+export function toolAnnotations(capability: Capability): ToolAnnotations {
+  const isAction = capability.kind === "action"
+  return {
+    readOnlyHint: !isAction,
+    consequentialHint: isAction && Boolean(capability.confirm || capability.irreversible),
+    // Outputs can hold text other users wrote.
+    untrustedContentHint: true,
+  }
+}
 
 export interface ManifestEntry {
   id: string
+  title?: string
   kind: "query" | "action"
   version: number
   description: string
   owner: Owner
   /** JSON Schema (draft 2020-12) of the input, or `null` if the schema library cannot produce one. */
-  input: Record<string, unknown> | null
+  inputSchema: Record<string, unknown> | null
+  annotations: ToolAnnotations
   secretFields: string[]
   surfaces: Surface[]
   confirm?: boolean
@@ -41,10 +60,12 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
     version: capability.version,
     description: capability.description,
     owner: capability.owner,
-    input: inputJsonSchema(capability.input),
+    inputSchema: inputJsonSchema(capability.input),
+    annotations: toolAnnotations(capability),
     secretFields: Object.keys(fields).filter((name) => fields[name]?.secret),
     surfaces: capability.surfaces ?? [],
   }
+  if (capability.title) entry.title = capability.title
   if (capability.kind === "action") {
     if (capability.confirm) entry.confirm = true
     if (capability.irreversible) entry.irreversible = true

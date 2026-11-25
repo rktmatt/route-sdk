@@ -50,6 +50,8 @@ export interface HandlerContext<Context> {
 interface CapabilityBase<In extends StandardSchemaV1, Context> {
   /** Stable, dotted id, e.g. `account.change-password`. */
   id: string
+  /** Short human label. Browsers may show it when asking the person to approve a tool call. */
+  title?: string
   description: string
   version?: number
   input: In
