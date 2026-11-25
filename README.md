@@ -8,13 +8,15 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 
 ## Packages
 
-| Package             | Purpose                                                            |
-| ------------------- | ------------------------------------------------------------------ |
-| `@route-sdk/core`   | `defineQuery`, `defineAction`, policy types, manifest builder      |
-| `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints   |
-| `@route-sdk/client` | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
-| `@route-sdk/vue`    | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent`  |
-| `@route-sdk/nuxt`   | Nuxt module wiring server, client and router                       |
+| Package                        | Purpose                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `@route-sdk/core`              | `defineQuery`, `defineAction`, policy types, manifest builder      |
+| `@route-sdk/server`            | Fetch-standard handler for the manifest and capability endpoints   |
+| `@route-sdk/client`            | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
+| `@route-sdk/vue`               | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent`  |
+| `@route-sdk/nuxt`              | Nuxt module wiring server, client and router                       |
+| `@route-sdk/store-memory`      | In-memory execution store for development and tests                |
+| `@route-sdk/store-conformance` | Test suite every execution store adapter runs                      |
 
 `examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI).
 
