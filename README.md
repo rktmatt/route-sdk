@@ -53,12 +53,13 @@ See [docs/design/001-architecture-decisions.md](docs/design/001-architecture-dec
 
 The home page has no links to settings. An agent with the [`route-sdk` skill](skills/route-sdk/SKILL.md) (already linked in `.claude/skills/`) finds everything through `window.routeSdk`:
 
-| Ask the agent                            | What happens                                                                                                                                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| "What's my email?"                       | `query("account.profile")`: answered without loading a page.                                                                                                                                           |
-| "Rename me to Ada"                       | `act("account.update-profile")`: done in one call; the home greeting, a live query, updates.                                                                                                           |
-| "Turn off security alerts, daily digest" | `act("account.update-notifications", { securityAlerts: false, digest: "daily" })` hands off (`confirm`): the form opens pre-filled with the agent's values, and the user checks them and presses Save. |
-| "Change my password"                     | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it.                                                          |
+| Ask the agent                            | What happens                                                                                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "What's my email?"                       | `query("account.profile")`: answered without loading a page.                                                                                                                                                  |
+| "Rename me to Ada"                       | `act("account.update-profile")`: done in one call; the home greeting, a live query, updates.                                                                                                                  |
+| "Turn off security alerts, daily digest" | `act("account.update-notifications", { securityAlerts: false, digest: "daily" })` hands off (`confirm`): the form opens pre-filled with the agent's values, and the user checks them and presses Save.        |
+| "Change my password"                     | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it.                                                                 |
+| "I think my password leaked"             | `act("account.recover")` runs a workflow: it reads the profile, then hands the password change to the user in a modal. When they submit, the workflow finishes and records how many sessions were signed out. |
 
 ## POC limitations
 
@@ -66,7 +67,7 @@ This is a proof of concept. Known gaps, in order of importance:
 
 - **The caller declares who it is.** The server takes the `Route-Actor` header at its word. An agent that calls `fetch` itself with `route-actor: user` skips every handoff and runs user-owned actions. The permission check and the same-origin check still apply. Phase 1 therefore stops honest agents from making mistakes, not hostile ones. Delegation grants (docs/design/001 §5) are the planned fix.
 - **An agent with raw page access can read the page.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly. The guarantee covers what the framework hands an agent, not what it can scrape.
-- **No execution store yet.** Handoff and completion events exist only in the page that saw them. They are lost on reload, and an agent can't resume a workflow from another tab or device.
+- **Memory store only.** Handoffs and workflows are recorded in an execution store, but the only store so far keeps them in memory, so they are lost on restart. The client can't resume a workflow after a reload yet.
 - **Embedded surfaces are untested.** Page and modal surfaces work end to end. Embedded ones use the same opener path but have no example.
 - **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so the self-declared actor caveat above applies to it too.
 - **The example's account is fake.** One in-memory user, every visitor signed in as them, and a password change that checks nothing.

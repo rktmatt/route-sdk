@@ -64,6 +64,8 @@ await routeSdk.act({ capability: "account.update-profile", input: { name: "Ada" 
 `{ status: "handoff", reason, opened }`. On a handoff the app has navigated to the surface and
 `opened.components` lists the UI SDK components there, with refs and the actions each takes.
 
+A handoff may carry a `workflowId`. Entries with `workflow: true` are workflows: one `act` runs several steps, and stops with a handoff when a step needs the user. You don't need to do anything with the id: the user's own submit closes the handoff.
+
 Send the input you want even when `discover` says `mode: "handoff"`. A surface that supports it
 pre-fills its form with your non-secret values, so the user only checks them and saves. Then read
 `opened.components` to see what was filled before setting anything with steps.
