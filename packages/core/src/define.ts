@@ -56,6 +56,8 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   version?: number
   input: In
   fields?: Partial<Record<keyof StandardSchemaV1.InferOutput<In> & string, FieldPolicy>>
+  /** What an agent may see of the output in stored history. Defaults to `"full"`. */
+  outputPolicy?: { visibility?: { agent?: AgentVisibility } }
   /** Defaults to `"user"`: a new capability is closed to agents until opened. */
   owner?: Owner
   permission: (context: PolicyContext) => boolean | Promise<boolean>
