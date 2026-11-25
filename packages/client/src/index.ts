@@ -645,6 +645,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     Object.defineProperty(window, "routeSdk", { value: agent, configurable: true })
   }
 
+  // Join the other tabs now: a tab that never calls anything must still hear which workflows to follow.
+  if (typeof window !== "undefined") tabsOf()
+
   const webmcp =
     options.webmcp && typeof document !== "undefined"
       ? registerWebMcp(

@@ -235,6 +235,21 @@ describe("the runtime follows workflows", () => {
   })
 })
 
+describe("the runtime and other tabs", () => {
+  it("follows a workflow another tab learned about, without making a call itself", async () => {
+    const quiet = vi.fn(async (url: RequestInfo | URL, _init?: RequestInit) =>
+      String(url).startsWith("/_route/workflows/") ? stream().response : new Response(null, { status: 404 }),
+    )
+    createRouteRuntime({ fetch: quiet, ui: fakeUi(() => []) })
+
+    createTabs().follow("wf_shared")
+
+    await vi.waitFor(() =>
+      expect(quiet.mock.calls.map(([url]) => String(url))).toContain("/_route/workflows/wf_shared/events"),
+    )
+  })
+})
+
 describe("createTabs", () => {
   function env(focused: boolean) {
     const win = new EventTarget()
