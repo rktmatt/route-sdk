@@ -1,0 +1,42 @@
+# 004 — Live queries and the SSE channel
+
+Status: accepted · Date: 2026-11-25 · Plan: [003 Step 3](./003-remaining-work-plan.md#step-3--live-queries)
+
+## Decision gate
+
+> Is the transport the same SSE channel as workflows (Step 6), or a separate one per query?
+
+**One generic SSE layer in `@route-sdk/server`, one stream per subscription.** Live queries use it now. Workflow event streams (Step 6) reuse it. The maintainer chose this option, which 003 recommended.
+
+"Same channel" means same plumbing, not one multiplexed connection per page. A multiplexed connection would need its own subscribe and unsubscribe protocol over a second request, because SSE only flows one way. With HTTP/2, separate streams cost little, so the simpler shape wins. If browsers on HTTP/1.1 reach the six-connection limit, multiplexing can be added later behind the same client API.
+
+## Shape
+
+### Server plumbing (generic, reused by Step 6)
+
+- `sseStream(start)` returns a `text/event-stream` `Response`. `start({ send, close, signal })` may return a cleanup function. The stream sends a comment heartbeat every 15 s and runs cleanup once, when the client goes away or the server closes the stream.
+- `EventBus` is an interface with `publish(event)` and `subscribe(listener) => unsubscribe`. `createMemoryEventBus()` is the default and works in one process. A deployment with several instances passes its own bus (Redis, Postgres `LISTEN`, …). The server publishes `{ type: "action.completed", capability, userId? }` after each successful `/act`.
+
+### Live queries
+
+- `defineQuery({ live: true, invalidatedBy: ["account.update-profile"] })`. `invalidatedBy` lists action ids. It appears in the manifest entry, next to `live`.
+- `GET {base}/live/{capability}?input=<url-encoded JSON>`, with the `route-actor` header and a same-origin request, as for `/query`.
+- At open: the same checks as `POST /query`, which are capability exists, is `live`, permission, ownership and input validation. A failure answers with a plain JSON `ActResponse` and its HTTP status (403, 202, 422, …), not a stream.
+- The stream sends `event: result` with `{ status: "ok", output }` first, then again after each `action.completed` whose capability the query lists in `invalidatedBy`.
+- **Permission is checked again on every push.** The context is resolved again from the original request, because its cookies may now point to a signed-out session. Then `authorize` runs again. A refusal sends `event: error` with `{ status: "error", error: { code: "forbidden" } }` and closes the stream.
+- A handler error (`RouteError` or an unexpected one) sends `event: error` and keeps the stream open: the next invalidation may succeed.
+- Re-runs are serialized per stream. Invalidations that arrive during a run collapse into one more run.
+- Invalidation is not filtered by user. Every stream of a query re-runs, and each one runs as its own principal. This sends more updates than needed, but never wrong data, and it is correct for data that users share. Filtering by user can come later, as an option.
+
+### Client
+
+- `runtime.live(capability, input, { actor })` and `agent.query({ capability, input, live: true })` return a `LiveQuery`. A `LiveQuery` is an `AsyncIterable<ActResponse>` with `close()`.
+- The client uses `fetch` with a streaming body, not `EventSource`. `EventSource` can't send the actor header or take an `AbortSignal`.
+- A non-stream answer at open (403, 202, 422) is yielded once, then the iterator ends. A network failure yields `network_error`, then ends. No automatic reconnection yet. The app subscribes again.
+- `useCapability(id, "query", { live: true, input })` keeps `result` up to date. It subscribes on mount, subscribes again when `input` changes, and closes on unmount.
+
+## Not in this step
+
+- Reconnection with `Last-Event-ID`. Pushes are snapshots, not deltas, so a new subscription is enough.
+- Invalidation by input or by user, and `invalidatedBy` globs.
+- WebMCP: live queries are not exposed as tools. A tool call returns once.
