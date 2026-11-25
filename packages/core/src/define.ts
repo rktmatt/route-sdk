@@ -71,6 +71,8 @@ export interface QueryDefinition<
 > extends CapabilityBase<In, Context> {
   /** Pushes updates to subscribers (replaces a separate `defineResource`). */
   live?: boolean
+  /** Action ids whose completion re-runs this query for its live subscribers. */
+  invalidatedBy?: string[]
   handler: (input: StandardSchemaV1.InferOutput<In>, context: HandlerContext<Context>) => Out | Promise<Out>
 }
 

@@ -31,6 +31,14 @@ describe("toManifestEntry", () => {
     expect(entry.inputSchema).toMatchObject({ type: "object", required: ["name"] })
     expect("input" in entry).toBe(false)
   })
+
+  it("lists what invalidates a live query", () => {
+    const entry = toManifestEntry(
+      defineQuery({ id: "a.live", description: "x", live: true, invalidatedBy: ["a.update"], ...base }),
+    )
+    expect(entry).toMatchObject({ live: true, invalidatedBy: ["a.update"] })
+    expect("invalidatedBy" in toManifestEntry(defineQuery({ id: "a.still", description: "x", ...base }))).toBe(false)
+  })
 })
 
 describe("buildManifest", () => {

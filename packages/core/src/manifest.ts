@@ -35,6 +35,7 @@ export interface ManifestEntry {
   confirm?: boolean
   irreversible?: boolean
   live?: boolean
+  invalidatedBy?: string[]
 }
 
 export interface Manifest {
@@ -69,8 +70,9 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
   if (capability.kind === "action") {
     if (capability.confirm) entry.confirm = true
     if (capability.irreversible) entry.irreversible = true
-  } else if (capability.live) {
-    entry.live = true
+  } else {
+    if (capability.live) entry.live = true
+    if (capability.invalidatedBy?.length) entry.invalidatedBy = [...capability.invalidatedBy]
   }
   return entry
 }
