@@ -357,6 +357,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@route-sdk/store-memory':
+        specifier: workspace:*
+        version: link:../store-memory
       zod:
         specifier: ^4.6.7
         version: 4.6.7

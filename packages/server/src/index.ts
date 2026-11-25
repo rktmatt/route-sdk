@@ -1,7 +1,9 @@
 import {
   ACTOR_HEADER,
+  assertStoreContract,
   authorize,
   buildManifest,
+  createEvent,
   DEFAULT_BASE_PATH,
   MANIFEST_PATH,
   RouteError,
@@ -10,6 +12,7 @@ import {
   type ActResponse,
   type Capability,
   type DiscoverEntry,
+  type ExecutionStore,
   type Issue,
   type Manifest,
   type Principal,
@@ -18,6 +21,9 @@ import {
 
 import { createMemoryEventBus, type EventBus } from "./events.ts"
 import { sseStream } from "./sse.ts"
+
+/** Response header naming the workflow an action's events were recorded under, when a store is set. */
+export const WORKFLOW_HEADER = "route-workflow"
 
 export { ACTOR_HEADER, DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
@@ -45,6 +51,11 @@ export interface RouteHandlerOptions<Context = unknown> {
   events?: EventBus
   /** Heartbeat interval of live streams. Defaults to 15 s. */
   liveHeartbeatMs?: number
+  /**
+   * Records each action call as events: `action.requested`, then `action.completed` or `action.failed`.
+   * Secret input fields are removed before the store sees them.
+   */
+  store?: ExecutionStore
 }
 
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
@@ -136,6 +147,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         )
 
   const events = options.events ?? createMemoryEventBus()
+  const store = options.store
+  if (store) assertStoreContract(store)
 
   const resolveContext = async (request: Request): Promise<ResolvedContext<Context>> =>
     options.context
@@ -310,7 +323,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const actor = readActor(request)
     if (!actor) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
 
-    let body: { capability?: unknown; input?: unknown; idempotencyKey?: unknown }
+    let body: { capability?: unknown; input?: unknown; idempotencyKey?: unknown; workflowId?: unknown }
     try {
       body = await request.json()
     } catch {
@@ -324,11 +337,70 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return fail(404, "unknown_capability", `No ${kind} named "${body.capability}".`)
     }
 
+    if (
+      body.workflowId !== undefined &&
+      (typeof body.workflowId !== "string" || !/^[\w.:-]{1,128}$/.test(body.workflowId))
+    ) {
+      return fail(400, "invalid_workflow_id", "workflowId must be 1 to 128 letters, digits, or . _ : - characters.")
+    }
+
     const { principal: base, ctx } = await resolveContext(request)
     const principal: Principal = { ...base, actor }
 
+    const recording =
+      store && kind === "action"
+        ? {
+            store,
+            workflowId: typeof body.workflowId === "string" ? body.workflowId : `wf_${crypto.randomUUID()}`,
+            actor: { kind: actor, ...(actor === "user" && principal.userId ? { id: principal.userId } : {}) },
+            key: (suffix: string) =>
+              typeof body.idempotencyKey === "string" ? { idempotencyKey: `${body.idempotencyKey}:${suffix}` } : {},
+          }
+        : undefined
+    const headers = recording ? { [WORKFLOW_HEADER]: recording.workflowId } : undefined
+
     const execute = async (): Promise<[number, ActResponse]> => {
+      if (recording) {
+        try {
+          await recording.store.append(recording.workflowId, [
+            createEvent({
+              workflowId: recording.workflowId,
+              type: "action.requested",
+              actor: recording.actor,
+              capability,
+              data: { input: body.input ?? {} },
+              ...recording.key("requested"),
+            }),
+          ])
+        } catch (error) {
+          // Nothing runs that the history can't show.
+          options.onError?.(error, capability)
+          return [503, { status: "error", error: { code: "store_unavailable", message: "Could not record the call." } }]
+        }
+      }
+
       const result = await evaluate(capability, principal, ctx, body.input)
+      const [, response] = result
+      if (recording && response.status !== "handoff") {
+        try {
+          await recording.store.append(recording.workflowId, [
+            createEvent({
+              workflowId: recording.workflowId,
+              type: response.status === "ok" ? "action.completed" : "action.failed",
+              actor: recording.actor,
+              capability,
+              data:
+                response.status === "ok"
+                  ? { output: response.output }
+                  : { error: { code: response.error.code, message: response.error.message } },
+              ...recording.key("outcome"),
+            }),
+          ])
+        } catch (error) {
+          // The action ran: report the call's real result, and the gap in history to the app.
+          options.onError?.(error, capability)
+        }
+      }
       if (result[1].status === "ok" && kind === "action") {
         events.publish({
           type: "action.completed",
@@ -354,11 +426,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         return fail(409, "idempotency_conflict", "This idempotency key was already used for another capability.")
       }
       const [status, response] = await pending
-      return json(response, status)
+      return json(response, status, headers)
     }
 
     const [status, response] = await execute()
-    return json(response, status)
+    return json(response, status, headers)
   }
 
   const handler = (async (request: Request): Promise<Response | undefined> => {

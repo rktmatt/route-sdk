@@ -24,6 +24,7 @@
     "@route-sdk/core": "workspace:*"
   },
   "devDependencies": {
+    "@route-sdk/store-memory": "workspace:*",
     "zod": "^4.6.7"
   }
 }
