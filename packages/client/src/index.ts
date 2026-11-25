@@ -10,8 +10,10 @@ import {
   type Surface,
 } from "@route-sdk/core"
 import { createAgent, type AgentComponent, type AgentStep } from "@ui-sdk/core/agent"
+import { registerWebMcp, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type { ActResponse, DiscoverEntry }
+export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type UiAgent = ReturnType<typeof createAgent>
 type UiActResult = Awaited<ReturnType<UiAgent["act"]>>
@@ -38,6 +40,11 @@ export interface RouteRuntimeOptions {
   /** How long `open()` waits for a surface to mount. Defaults to 10s. */
   openTimeoutMs?: number
   fetch?: typeof fetch
+  /**
+   * Register capabilities and UI SDK's tools with the browser's agent through WebMCP, where the browser has it.
+   * Off by default.
+   */
+  webmcp?: boolean | WebMcpOptions
 }
 
 /**
@@ -108,6 +115,8 @@ export interface RouteAgent {
 export interface RouteRuntime {
   agent: RouteAgent
   readonly ui: UiAgent
+  /** The WebMCP registration, when `webmcp` is on and this runs in a browser. */
+  readonly webmcp: WebMcpRegistration | undefined
   call(
     kind: "action" | "query",
     capability: string,
@@ -128,6 +137,8 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
   const fetchImpl = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const navigate = options.navigate ?? ((href: string) => window.location.assign(href))
+  // A full page load would end a WebMCP call before it resolves.
+  const navigatesInPlace = options.navigate !== undefined
   const openTimeoutMs = options.openTimeoutMs ?? 10_000
   // Created on first use: UI SDK's bridge must only exist in the browser, and this runtime also runs during SSR.
   let uiAgent: UiAgent | undefined = options.ui
@@ -460,11 +471,20 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     Object.defineProperty(window, "routeSdk", { value: agent, configurable: true })
   }
 
+  const webmcp =
+    options.webmcp && typeof document !== "undefined"
+      ? registerWebMcp(
+          { agent, ui, discover: () => discover(), navigatesInPlace },
+          options.webmcp === true ? {} : options.webmcp,
+        )
+      : undefined
+
   return {
     agent,
     get ui() {
       return ui()
     },
+    webmcp,
     call,
     takeDraft(capability) {
       const draft = drafts.get(capability)

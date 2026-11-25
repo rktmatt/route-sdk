@@ -1,29 +1,12 @@
 import type { AgentComponent } from "@ui-sdk/core/agent"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createRouteRuntime, type RouteEvent, type UiAgent } from "../src/index.ts"
+import { createRouteRuntime, type RouteEvent } from "../src/index.ts"
+import { fakeFetch, fakeUi } from "./helpers.ts"
 
 const surfaces = [{ id: "password-form", kind: "page" as const, href: "/settings/security" }]
 const manifest = {
   manifest: "route-sdk/2",
   capabilities: [{ id: "account.change-password", kind: "action", surfaces }],
-}
-
-function fakeUi(components: () => AgentComponent[]): UiAgent {
-  return {
-    snapshot: components,
-    act: vi.fn(async () => ({ ok: true, steps: [], appeared: [], values: {} })),
-    query: vi.fn(async () => []),
-    subscribe: vi.fn(() => () => {}),
-  }
-}
-
-function fakeFetch(routes: Record<string, (init?: RequestInit) => unknown>) {
-  return vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-    const handler = routes[String(url)]
-    if (!handler) return new Response("not found", { status: 404 })
-    const body = handler(init)
-    return Response.json(body, { status: (body as { status?: string }).status === "handoff" ? 202 : 200 })
-  })
 }
 
 afterEach(() => {
