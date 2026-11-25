@@ -1,6 +1,7 @@
 import {
   createRouteRuntime,
   type ActResponse,
+  type LiveQuery,
   type RouteAgent,
   type RouteRuntime,
   type RouteRuntimeOptions,
@@ -12,8 +13,11 @@ import {
   onScopeDispose,
   ref,
   shallowRef,
+  toValue,
+  watch,
   type App,
   type InjectionKey,
+  type MaybeRefOrGetter,
   type Ref,
   type ShallowRef,
 } from "vue"
@@ -56,22 +60,62 @@ export interface UseCapability {
   result: ShallowRef<ActResponse | null>
 }
 
+export interface UseCapabilityOptions {
+  /**
+   * For a live query: subscribe on mount and keep `result` current with each push. The subscription restarts
+   * when `input` changes, and ends on unmount.
+   */
+  live?: boolean
+  /** The live query's input. */
+  input?: MaybeRefOrGetter<unknown>
+}
+
 /**
  * Call a capability from the app's own UI.
  * Pass the UI SDK change `source`: a press made by an agent runs as the agent,
  * so a user-owned capability hands off instead of running.
  */
-export function useCapability(id: string, kind: "action" | "query" = "action"): UseCapability {
+export function useCapability(
+  id: string,
+  kind: "action" | "query" = "action",
+  options: UseCapabilityOptions = {},
+): UseCapability {
   const runtime = useRouteRuntime()
   const pending = ref(false)
   const result = shallowRef<ActResponse | null>(null)
 
-  async function run(input: unknown, options: { source?: string; idempotencyKey?: string } = {}): Promise<ActResponse> {
+  if (options.live) {
+    if (kind !== "query") throw new TypeError(`useCapability("${id}"): only queries can be live.`)
+    let current: LiveQuery | undefined
+    const subscribe = async () => {
+      current?.close()
+      const live = runtime.live(id, toValue(options.input) ?? {}, { actor: "user" })
+      current = live
+      pending.value = true
+      for await (const response of live) {
+        result.value = response
+        pending.value = false
+      }
+      if (current === live) pending.value = false
+    }
+    // Browser only: the stream would hold server rendering open.
+    onMounted(() => {
+      void subscribe()
+      watch(
+        () => toValue(options.input),
+        () => void subscribe(),
+        { deep: true },
+      )
+    })
+    onScopeDispose(() => current?.close())
+  }
+
+  async function run(input: unknown, call: { source?: string; idempotencyKey?: string } = {}): Promise<ActResponse> {
     pending.value = true
     try {
       result.value = await runtime.call(kind, id, input, {
-        actor: options.source === "agent" ? "agent" : "user",
-        ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+        actor: call.source === "agent" ? "agent" : "user",
+        ...(call.idempotencyKey ? { idempotencyKey: call.idempotencyKey } : {}),
       })
       return result.value
     } finally {
