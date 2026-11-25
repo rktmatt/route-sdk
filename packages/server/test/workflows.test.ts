@@ -131,8 +131,9 @@ function events(response: Response) {
       if (boundary >= 0) {
         const block = buffer.slice(0, boundary)
         buffer = buffer.slice(boundary + 2)
-        const data = block.split("\n").find((line) => line.startsWith("data: "))
-        if (data) return JSON.parse(data.slice(6)) as ProjectedEvent
+        const lines = block.split("\n")
+        const data = lines.find((line) => line.startsWith("data: "))
+        if (data && lines.includes("event: event")) return JSON.parse(data.slice(6)) as ProjectedEvent
         continue
       }
       const { value, done } = await reader.read()
@@ -326,6 +327,25 @@ describe("workflow event streams", () => {
     const { workflowId } = await act({ capability: "account.change-password" }, "agent")
     const next = events(await stream(workflowId!, "user", { after: "1" }))
     expect(await next()).toMatchObject({ seq: 2, type: "handoff.opened" })
+  })
+
+  it("says when the past events have all been sent", async () => {
+    const { act, stream } = setup()
+    const { workflowId } = await act({ capability: "account.change-password" }, "agent")
+    const response = await stream(workflowId!, "user")
+    const text = await (async () => {
+      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+      let all = ""
+      while (!all.includes("event: ready")) all += (await reader.read()).value ?? ""
+      await reader.cancel()
+      return all
+    })()
+    const order = [...text.matchAll(/event: (\w+)\ndata: (.*)/g)].map(([, name, data]) => [name, JSON.parse(data!).seq])
+    expect(order).toEqual([
+      ["event", 1],
+      ["event", 2],
+      ["ready", 2],
+    ])
   })
 
   it("rejects a malformed after", async () => {

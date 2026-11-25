@@ -298,10 +298,21 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return fail(404, "unknown_workflow", "No such workflow.")
     }
 
-    return sseStream((sink) => store.subscribe(id, { audience, after }, (event) => sink.send("event", event)), {
-      ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}),
-      signal: request.signal,
-    })
+    return sseStream(
+      async (sink) => {
+        // Past events first, then `ready`, then live from the last one read: subscribe replays anything appended
+        // in between, so nothing is lost or repeated whatever the store.
+        let seq = after
+        for await (const event of store.read(id, { audience, after })) {
+          if (sink.signal.aborted) return () => {}
+          sink.send("event", event)
+          seq = event.seq
+        }
+        sink.send("ready", { seq })
+        return store.subscribe(id, { audience, after: seq }, (event) => sink.send("event", event))
+      },
+      { ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}), signal: request.signal },
+    )
   }
 
   async function live(request: Request, url: URL, id: string): Promise<Response> {
