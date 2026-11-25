@@ -21,12 +21,15 @@ Run this in the page (Orca: `orca eval --page <id> --expression '…' --json`):
 ;({
   manifest: document.querySelector('link[rel="agent-capabilities"]')?.href ?? null,
   bridge: typeof window.routeSdk === "object",
+  webmcp: typeof document.modelContext === "object",
 })
 ```
 
 - `bridge: true`: use `window.routeSdk` (below). It runs as you, the agent, with the user's session.
 - Only `manifest`: fetch it to learn the capabilities. Use the page's own UI for actions.
 - Neither: this is not a Route SDK app. Use the browser normally.
+
+If your own browser lists the site's WebMCP tools (named by capability id, plus `route_open`), you may call them directly. They behave like `routeSdk.act` and `routeSdk.query`.
 
 An accessibility snapshot never shows `<head>`, so you will not see the link there. Run the check.
 
@@ -36,7 +39,7 @@ An accessibility snapshot never shows `<head>`, so you will not see the link the
 await routeSdk.discover("password") // filtered to what this user may do, with how a call is handled
 ```
 
-Each entry has `id`, `kind` (`query` | `action`), `description`, `input` (JSON Schema),
+Each entry has `id`, `kind` (`query` | `action`), `description`, `inputSchema` (JSON Schema),
 `secretFields`, `surfaces` and, for you, `mode`:
 
 | `mode`    | Meaning                                                                           |

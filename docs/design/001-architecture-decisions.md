@@ -118,13 +118,14 @@ Manifest entry, abridged:
 
 ```json
 {
-  "manifest": "route-sdk/1",
+  "manifest": "route-sdk/2",
   "capabilities": [{
     "id": "account.change-password",
     "kind": "action",
     "version": 1,
     "description": "Change the signed-in user's password and revoke other sessions.",
-    "input": { "$ref": "#/schemas/account.change-password.input" },
+    "inputSchema": { "$ref": "#/schemas/account.change-password.input" },
+    "annotations": { "readOnlyHint": false, "consequentialHint": true, "untrustedContentHint": true },
     "owner": "user",
     "secretFields": ["current", "next"],
     "surfaces": [{ "id": "password-form", "kind": "page", "href": "/settings/security#password" }],
@@ -142,7 +143,7 @@ Versioning: `version` is per capability. A breaking change gets a new version, a
 The brief's argument holds. The user is already authenticated in their browser, so an in-page agent needs no setup, OAuth or developer configuration. Three entry points lead to one bridge:
 
 1. **In-page object.** `createRouteAgent()` wraps UI SDK's `createAgent()` and is exposed on `window.routeSdk` behind an opt-in flag. Browser-extension agents and built-in browser agents call it directly.
-2. **WebMCP.** It registers `discover`, `open`, `query`, `act`, `resume` beside UI SDK's `snapshot`, `act`, `query` via `document.modelContext.registerTool`. When the browser does not provide `document.modelContext`, this does nothing. This is a browser API, not an MCP server, so it fits "no MCP required".
+2. **WebMCP.** It registers one tool per available capability and `route_open`, beside UI SDK's `snapshot`, `act`, `query`. See 002. When the browser does not provide `document.modelContext`, this does nothing. This is a browser API, not an MCP server, so it fits "no MCP required".
 3. **Same-origin HTTP.** `POST /_route/act` is used by the bridge internally. It is also reachable by out-of-page agents that hold a delegation grant (below).
 
 ### Implementation notes (Phase 1)
@@ -367,6 +368,6 @@ Follow the NuxtHub pattern: the project works on any host, and hosting platforms
 ## Open after this iteration
 
 - Grant UX: how a user approves an agent once without a tiring prompt on every capability.
-- Does WebMCP's `consequentialHint` map cleanly onto `confirm`/`irreversible`?
+- ~~Does WebMCP's `consequentialHint` map cleanly onto `confirm`/`irreversible`?~~ Settled in 002 §A.5.
 - Multi-tab: which tab receives `open()` when the workflow is shared.
 - Read UI SDK's "History and Undo" and "Run the Model on Your Server" docs before fixing the event model, to avoid duplicating them.

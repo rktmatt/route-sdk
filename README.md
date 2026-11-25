@@ -66,7 +66,7 @@ This is a proof of concept. Known gaps, in order of importance:
 - **An agent with raw page access can read the page.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly. The guarantee covers what the framework hands an agent, not what it can scrape.
 - **No execution store yet.** Handoff and completion events exist only in the page that saw them. They are lost on reload, and an agent can't resume a workflow from another tab or device.
 - **Surfaces are pages only.** Modal and embedded surfaces are designed but not built.
-- **No WebMCP registration for capabilities.** Browser agents reach Route SDK through `window.routeSdk`. Only UI SDK's own tools would register with `document.modelContext`.
+- **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so the self-declared actor caveat above applies to it too.
 - **The example's account is fake.** One in-memory user, every visitor signed in as them, and a password change that checks nothing.
 
 ## License

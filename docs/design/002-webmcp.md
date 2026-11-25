@@ -1,6 +1,6 @@
 # 002 — WebMCP integration
 
-Status: proposal · Date: 2026-11-25 · Spec read: WebMCP Draft Community Group Report, 24 November 2026
+Status: implemented (Task 6 pending) · Date: 2026-11-25 · Spec read: WebMCP Draft Community Group Report, 24 November 2026
 
 This document has two parts. Part A is the decision and its reasons. Part B is an implementation plan written for an agent that has not seen the design discussion. Part B is self-contained: follow it top to bottom.
 
