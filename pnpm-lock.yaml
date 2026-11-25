@@ -250,6 +250,9 @@ importers:
       '@route-sdk/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@route-sdk/store-memory':
+        specifier: workspace:*
+        version: link:../../packages/store-memory
       '@route-sdk/vue':
         specifier: workspace:*
         version: link:../../packages/vue
