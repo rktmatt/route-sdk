@@ -34,7 +34,11 @@ function add(entry: Omit<ActivityEntry, "id" | "at">): void {
 function onRouteEvent(event: RouteEvent): void {
   switch (event.type) {
     case "agent.called":
-      add({ kind: "call", text: `${event.method}${event.target ? ` ${event.target}` : ""}`, detail: `${event.outcome} · ${event.ms}ms` })
+      add({
+        kind: "call",
+        text: `${event.method}${event.target ? ` ${event.target}` : ""}`,
+        detail: `${event.outcome} · ${event.ms}ms`,
+      })
       return
     case "handoff.requested":
       handoffs.set(event.capability, { capability: event.capability, reason: event.reason })
@@ -42,7 +46,11 @@ function onRouteEvent(event: RouteEvent): void {
       return
     case "handoff.opened": {
       const current = handoffs.get(event.capability)
-      handoffs.set(event.capability, { capability: event.capability, reason: current?.reason ?? "user-owned", surface: event.surface })
+      handoffs.set(event.capability, {
+        capability: event.capability,
+        reason: current?.reason ?? "user-owned",
+        surface: event.surface,
+      })
       add({ kind: "handoff", text: `opened ${event.surface} for you` })
       return
     }

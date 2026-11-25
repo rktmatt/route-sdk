@@ -41,7 +41,10 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
     values.value = { current: "", next: "", confirmation: "" }
     status.value = { tone: "success", text: `Password changed. ${sessionsRevoked} other sessions were signed out.` }
   } else if (result.status === "handoff") {
-    status.value = { tone: "info", text: "Your agent can't submit this for you. Fill it in and press Change password yourself." }
+    status.value = {
+      tone: "info",
+      text: "Your agent can't submit this for you. Fill it in and press Change password yourself.",
+    }
   } else if (result.error.issues?.length) {
     for (const issue of result.error.issues) {
       const name = issue.path?.[0]
@@ -68,7 +71,9 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
         :auto-complete="field.autoComplete"
         required
         class="flex items-center rounded-md border border-default bg-default focus-within:ring-2 focus-within:ring-primary"
-        @value-change="(value: string, details: { source: string; cancel(): void }) => onValueChange(field.name, value, details)"
+        @value-change="
+          (value: string, details: { source: string; cancel(): void }) => onValueChange(field.name, value, details)
+        "
       >
         <PasswordInputControl class="min-w-0 flex-1 bg-transparent px-3 py-2 outline-none" />
         <PasswordInputToggle
@@ -91,7 +96,12 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
       Change password
     </Button>
 
-    <p v-if="status" role="status" :class="{ success: 'text-success', error: 'text-error', info: 'text-muted' }[status.tone]" class="text-sm">
+    <p
+      v-if="status"
+      role="status"
+      :class="{ success: 'text-success', error: 'text-error', info: 'text-muted' }[status.tone]"
+      class="text-sm"
+    >
       {{ status.text }}
     </p>
   </form>

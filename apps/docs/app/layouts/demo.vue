@@ -22,7 +22,16 @@ const links = [
           <span class="font-semibold">Acme account</span>
         </div>
         <nav aria-label="Demo app" class="flex flex-wrap gap-1">
-          <UButton v-for="link in links" :key="link.to" :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" size="sm" />
+          <UButton
+            v-for="link in links"
+            :key="link.to"
+            :to="link.to"
+            :icon="link.icon"
+            :label="link.label"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+          />
         </nav>
         <p class="text-xs text-muted lg:ml-auto">
           A fake account, private to your browser. Agents: call <code>window.routeSdk.discover()</code>.

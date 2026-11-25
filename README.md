@@ -8,13 +8,13 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 
 ## Packages
 
-| Package | Purpose |
-|---|---|
-| `@route-sdk/core` | `defineQuery`, `defineAction`, policy types, manifest builder |
-| `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints |
+| Package             | Purpose                                                            |
+| ------------------- | ------------------------------------------------------------------ |
+| `@route-sdk/core`   | `defineQuery`, `defineAction`, policy types, manifest builder      |
+| `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints   |
 | `@route-sdk/client` | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
-| `@route-sdk/vue` | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent` |
-| `@route-sdk/nuxt` | Nuxt module wiring server, client and router |
+| `@route-sdk/vue`    | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent`  |
+| `@route-sdk/nuxt`   | Nuxt module wiring server, client and router                       |
 
 `examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI).
 
@@ -51,12 +51,12 @@ See [docs/design/001-architecture-decisions.md](docs/design/001-architecture-dec
 
 The home page has no links to settings. An agent with the [`route-sdk` skill](skills/route-sdk/SKILL.md) (already linked in `.claude/skills/`) finds everything through `window.routeSdk`:
 
-| Ask the agent | What happens |
-| --- | --- |
-| "What's my email?" | `query("account.profile")`: answered without loading a page. |
-| "Rename me to Ada" | `act("account.update-profile")`: done in one call; an open profile page updates live. |
+| Ask the agent                            | What happens                                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "What's my email?"                       | `query("account.profile")`: answered without loading a page.                                                                                                                                           |
+| "Rename me to Ada"                       | `act("account.update-profile")`: done in one call; an open profile page updates live.                                                                                                                  |
 | "Turn off security alerts, daily digest" | `act("account.update-notifications", { securityAlerts: false, digest: "daily" })` hands off (`confirm`): the form opens pre-filled with the agent's values, and the user checks them and presses Save. |
-| "Change my password" | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it. |
+| "Change my password"                     | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it.                                                          |
 
 ## POC limitations
 

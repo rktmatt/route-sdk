@@ -69,7 +69,11 @@ const handler = createRouteHandler({
   onError,
 })
 
-function post(path: string, body: unknown, init: { actor?: string | null; origin?: string | null; signedIn?: boolean } = {}) {
+function post(
+  path: string,
+  body: unknown,
+  init: { actor?: string | null; origin?: string | null; signedIn?: boolean } = {},
+) {
   const headers = new Headers({ "content-type": "application/json" })
   if (init.actor !== null) headers.set("route-actor", init.actor ?? "agent")
   if (init.origin !== null) headers.set("origin", init.origin ?? ORIGIN)
@@ -151,7 +155,9 @@ describe("act", () => {
 
   it("runs user-owned actions for the user", async () => {
     const input = { current: "old-password", next: "a-much-longer-password" }
-    const { status, body } = await read(await post("/_route/act", { capability: "account.change-password", input }, { actor: "user" }))
+    const { status, body } = await read(
+      await post("/_route/act", { capability: "account.change-password", input }, { actor: "user" }),
+    )
     expect(status).toBe(200)
     expect(body).toEqual({ status: "ok", output: { sessionsRevoked: 3 } })
   })
@@ -172,7 +178,9 @@ describe("act", () => {
   })
 
   it("enforces permission before ownership", async () => {
-    const { status, body } = await read(await post("/_route/act", { capability: "account.change-password" }, { signedIn: false }))
+    const { status, body } = await read(
+      await post("/_route/act", { capability: "account.change-password" }, { signedIn: false }),
+    )
     expect(status).toBe(403)
     expect(body.error.code).toBe("forbidden")
   })
@@ -206,7 +214,9 @@ describe("act", () => {
 
 describe("request safety", () => {
   it("rejects cross-origin requests", async () => {
-    const { status, body } = await read(await post("/_route/act", { capability: "cart.add-item" }, { origin: "https://evil.test" }))
+    const { status, body } = await read(
+      await post("/_route/act", { capability: "cart.add-item" }, { origin: "https://evil.test" }),
+    )
     expect(status).toBe(403)
     expect(body.error.code).toBe("cross_origin")
   })
@@ -222,7 +232,11 @@ describe("request safety", () => {
 
   it("requires JSON and an actor header", async () => {
     const form = await handler(
-      new Request(`${ORIGIN}/_route/act`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain" }, body: "{}" }),
+      new Request(`${ORIGIN}/_route/act`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "text/plain" },
+        body: "{}",
+      }),
     )
     expect(form!.status).toBe(415)
     expect((await post("/_route/act", { capability: "cart.add-item" }, { actor: null }))!.status).toBe(400)

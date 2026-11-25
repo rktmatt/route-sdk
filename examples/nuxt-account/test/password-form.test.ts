@@ -14,7 +14,10 @@ beforeEach(() => {
     const actor = new Headers(init?.headers).get("route-actor")
     calls.push({ actor, body: JSON.parse(String(init?.body)) })
     return actor === "agent"
-      ? Response.json({ status: "handoff", reason: "user-owned", capability: "account.change-password", surfaces: [] }, { status: 202 })
+      ? Response.json(
+          { status: "handoff", reason: "user-owned", capability: "account.change-password", surfaces: [] },
+          { status: 202 },
+        )
       : Response.json({ status: "ok", output: { sessionsRevoked: 2 } })
   })
   const sdk = createRouteSdk({ fetch, ui: agent })
@@ -32,12 +35,19 @@ function input(label: string) {
 }
 
 test("an agent can see every control by name", () => {
-  const labels = agent.snapshot().filter((c) => !c.offPage).map((c) => c.label)
-  expect(labels).toEqual(expect.arrayContaining(["Current password", "New password", "Confirm password", "Change password"]))
+  const labels = agent
+    .snapshot()
+    .filter((c) => !c.offPage)
+    .map((c) => c.label)
+  expect(labels).toEqual(
+    expect.arrayContaining(["Current password", "New password", "Confirm password", "Change password"]),
+  )
 })
 
 test("an agent cannot fill the password fields", async () => {
-  const result = await agent.act({ steps: [{ ref: "New password", action: "setValue", args: ["agent-chosen-password"] }] })
+  const result = await agent.act({
+    steps: [{ ref: "New password", action: "setValue", args: ["agent-chosen-password"] }],
+  })
   await flushPromises()
   expect(result.error).toBeUndefined()
   expect(result.steps[0]?.ref).toBe(agent.snapshot().find((c) => c.label === "New password")?.ref)
@@ -59,7 +69,13 @@ test("the user changes the password", async () => {
   await flushPromises()
 
   expect(calls).toEqual([
-    { actor: "user", body: { capability: "account.change-password", input: { current: "old-password", next: "a-much-longer-password" } } },
+    {
+      actor: "user",
+      body: {
+        capability: "account.change-password",
+        input: { current: "old-password", next: "a-much-longer-password" },
+      },
+    },
   ])
   expect(wrapper!.text()).toContain("Password changed. 2 other sessions were signed out.")
   expect(input("New password").element.value).toBe("")

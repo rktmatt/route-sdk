@@ -53,7 +53,12 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
     { securityAlerts: securityAlerts.value, productUpdates: productUpdates.value, digest: digest.value ?? "never" },
     { source },
   )
-  status.value = result.status === "ok" ? "Preferences saved." : result.status === "handoff" ? "Only you can save this." : result.error.message
+  status.value =
+    result.status === "ok"
+      ? "Preferences saved."
+      : result.status === "handoff"
+        ? "Only you can save this."
+        : result.error.message
 }
 </script>
 
@@ -68,7 +73,9 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
         v-model:checked="item.model.value"
         class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-accented transition-colors data-checked:bg-primary"
       >
-        <SwitchThumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-checked:translate-x-5.5" />
+        <SwitchThumb
+          class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-checked:translate-x-5.5"
+        />
       </Switch>
     </Field>
 
@@ -79,7 +86,12 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
           <SelectValue />
         </SelectTrigger>
         <SelectContent class="z-50 rounded-md border border-default bg-default p-1 shadow-md">
-          <SelectItem v-for="d in digests" :key="d.value" :value="d.value" class="cursor-default rounded px-2 py-1 data-highlighted:bg-elevated">
+          <SelectItem
+            v-for="d in digests"
+            :key="d.value"
+            :value="d.value"
+            class="cursor-default rounded px-2 py-1 data-highlighted:bg-elevated"
+          >
             {{ d.label }}
           </SelectItem>
         </SelectContent>

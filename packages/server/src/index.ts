@@ -57,7 +57,11 @@ class IdempotencyCache {
     private maxEntries: number,
   ) {}
 
-  run(key: string, capability: string, fn: () => Promise<[number, ActResponse]>): Promise<[number, ActResponse]> | "conflict" {
+  run(
+    key: string,
+    capability: string,
+    fn: () => Promise<[number, ActResponse]>,
+  ): Promise<[number, ActResponse]> | "conflict" {
     const now = Date.now()
     const hit = this.entries.get(key)
     if (hit && hit.expires > now) return hit.capability === capability ? hit.response : "conflict"
@@ -109,10 +113,15 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
   const idempotency =
     options.idempotency === false
       ? undefined
-      : new IdempotencyCache(options.idempotency?.ttlMs ?? 24 * 60 * 60 * 1000, options.idempotency?.maxEntries ?? 10_000)
+      : new IdempotencyCache(
+          options.idempotency?.ttlMs ?? 24 * 60 * 60 * 1000,
+          options.idempotency?.maxEntries ?? 10_000,
+        )
 
   const resolveContext = async (request: Request): Promise<ResolvedContext<Context>> =>
-    options.context ? await options.context(request) : { principal: { authenticated: false }, ctx: undefined as Context }
+    options.context
+      ? await options.context(request)
+      : { principal: { authenticated: false }, ctx: undefined as Context }
 
   const readActor = (request: Request): ActorKind | undefined => {
     const value = request.headers.get(ACTOR_HEADER)
@@ -179,12 +188,30 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       }
       if (decision.type === "handoff") {
         // Nothing runs: a human must perform this through one of its surfaces.
-        return [202, { status: "handoff", reason: decision.reason, capability: capability.id, surfaces: capability.surfaces ?? [] }]
+        return [
+          202,
+          {
+            status: "handoff",
+            reason: decision.reason,
+            capability: capability.id,
+            surfaces: capability.surfaces ?? [],
+          },
+        ]
       }
 
       const result = await capability.input["~standard"].validate(body.input ?? {})
       if (result.issues) {
-        return [422, { status: "error", error: { code: "invalid_input", message: "Input failed validation.", issues: normalizeIssues(result.issues) } }]
+        return [
+          422,
+          {
+            status: "error",
+            error: {
+              code: "invalid_input",
+              message: "Input failed validation.",
+              issues: normalizeIssues(result.issues),
+            },
+          },
+        ]
       }
 
       try {
@@ -202,7 +229,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const key = body.idempotencyKey
     if (kind === "action" && idempotency && key !== undefined) {
       if (typeof key !== "string" || key.length === 0 || key.length > 200) {
-        return fail(400, "invalid_idempotency_key", "idempotencyKey must be a non-empty string of at most 200 characters.")
+        return fail(
+          400,
+          "invalid_idempotency_key",
+          "idempotencyKey must be a non-empty string of at most 200 characters.",
+        )
       }
       const scope = `${principal.userId ?? "anonymous"}:${actor}:${key}`
       const pending = idempotency.run(scope, capability.id, execute)

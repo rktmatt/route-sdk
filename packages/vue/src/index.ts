@@ -6,11 +6,25 @@ import {
   type RouteRuntimeOptions,
   type SurfaceOpeners,
 } from "@route-sdk/client"
-import { inject, onMounted, onScopeDispose, ref, shallowRef, type App, type InjectionKey, type Ref, type ShallowRef } from "vue"
+import {
+  inject,
+  onMounted,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  type App,
+  type InjectionKey,
+  type Ref,
+  type ShallowRef,
+} from "vue"
 
 export const routeRuntimeKey: InjectionKey<RouteRuntime> = Symbol("route-sdk:runtime")
 
-export function createRouteSdk(options: RouteRuntimeOptions = {}): { runtime: RouteRuntime; agent: RouteAgent; install(app: App): void } {
+export function createRouteSdk(options: RouteRuntimeOptions = {}): {
+  runtime: RouteRuntime
+  agent: RouteAgent
+  install(app: App): void
+} {
   const runtime = createRouteRuntime(options)
   return {
     runtime,

@@ -40,12 +40,21 @@ describe("agent.act on a capability", () => {
     expect(result).toEqual({ status: "ok", output: { added: true } })
     const init = fetch.mock.calls[0]![1]!
     expect(new Headers(init.headers).get("route-actor")).toBe("agent")
-    expect(JSON.parse(String(init.body))).toEqual({ capability: "cart.add-item", input: { sku: "a" }, idempotencyKey: "k" })
+    expect(JSON.parse(String(init.body))).toEqual({
+      capability: "cart.add-item",
+      input: { sku: "a" },
+      idempotencyKey: "k",
+    })
   })
 
   it("opens the surface on handoff and returns the components it brought", async () => {
     const before: AgentComponent = { ref: "c1", component: "button", label: "Home", actions: ["press"] }
-    const field: AgentComponent = { ref: "c2", component: "password-input", label: "New password", actions: ["setValue"] }
+    const field: AgentComponent = {
+      ref: "c2",
+      component: "password-input",
+      label: "New password",
+      actions: ["setValue"],
+    }
     let page = [before]
     const navigate = vi.fn(() => {
       page = [{ ...before, offPage: true }, field]
@@ -56,7 +65,12 @@ describe("agent.act on a capability", () => {
       }, 10)
     })
     const fetch = fakeFetch({
-      "/_route/act": () => ({ status: "handoff", reason: "user-owned", capability: "account.change-password", surfaces }),
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: "account.change-password",
+        surfaces,
+      }),
     })
     const runtime = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => page) })
     const events: RouteEvent[] = []
@@ -70,13 +84,23 @@ describe("agent.act on a capability", () => {
     expect(events).toEqual([
       { type: "handoff.requested", capability: "account.change-password", reason: "user-owned" },
       { type: "handoff.opened", capability: "account.change-password", surface: "password-form" },
-      expect.objectContaining({ type: "agent.called", method: "act", target: "account.change-password", outcome: "handoff" }),
+      expect.objectContaining({
+        type: "agent.called",
+        method: "act",
+        target: "account.change-password",
+        outcome: "handoff",
+      }),
     ])
   })
 
   it("prefers a registered modal opener over navigation", async () => {
     const modal = [{ id: "password-form", kind: "modal" as const }, ...surfaces]
-    const fetch = fakeFetch({ "/.well-known/agent-capabilities.json": () => ({ ...manifest, capabilities: [{ id: "account.change-password", surfaces: modal }] }) })
+    const fetch = fakeFetch({
+      "/.well-known/agent-capabilities.json": () => ({
+        ...manifest,
+        capabilities: [{ id: "account.change-password", surfaces: modal }],
+      }),
+    })
     const navigate = vi.fn()
     const runtime = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => []) })
     runtime.registerSurface("password-form", {
@@ -101,7 +125,12 @@ describe("agent.act on a capability", () => {
 })
 
 describe("handoff drafts", () => {
-  const handoff = () => ({ status: "handoff", reason: "confirm", capability: "account.update-notifications", surfaces: [] })
+  const handoff = () => ({
+    status: "handoff",
+    reason: "confirm",
+    capability: "account.update-notifications",
+    surfaces: [],
+  })
 
   it("keeps the agent's input, minus secret fields, for the surface to pre-fill once", async () => {
     const fetch = fakeFetch({
@@ -115,7 +144,11 @@ describe("handoff drafts", () => {
     const arrived: string[] = []
     runtime.onDraft((id) => arrived.push(id))
 
-    await runtime.agent.act({ capability: "account.update-notifications", input: { digest: "daily", pin: "1234" }, open: false })
+    await runtime.agent.act({
+      capability: "account.update-notifications",
+      input: { digest: "daily", pin: "1234" },
+      open: false,
+    })
 
     expect(arrived).toEqual(["account.update-notifications"])
     expect(runtime.takeDraft("account.update-notifications")).toEqual({ digest: "daily" })
@@ -142,7 +175,12 @@ describe("events", () => {
     await runtime.call("action", "account.change-password", { current: "old", next: "secret-value" }, { actor: "user" })
 
     expect(events).toEqual([
-      { type: "action.completed", capability: "account.change-password", actor: "user", output: { sessionsRevoked: 2 } },
+      {
+        type: "action.completed",
+        capability: "account.change-password",
+        actor: "user",
+        output: { sessionsRevoked: 2 },
+      },
     ])
     expect(JSON.stringify(events)).not.toContain("secret-value")
   })
@@ -199,7 +237,13 @@ describe("the agent bridge", () => {
 
   it("does not report a step as ignored when the field already held that value", async () => {
     const ui = fakeUi(() => [
-      { ref: "c5", component: "select", label: "Activity digest", items: [{ value: "daily", label: "Daily" }], actions: ["setValue"] },
+      {
+        ref: "c5",
+        component: "select",
+        label: "Activity digest",
+        items: [{ value: "daily", label: "Daily" }],
+        actions: ["setValue"],
+      },
     ])
     vi.mocked(ui.act).mockResolvedValue({
       ok: true,
@@ -239,7 +283,12 @@ describe("the agent bridge", () => {
 
   it("reports a press that handed off to the user", async () => {
     const fetch = fakeFetch({
-      "/_route/act": () => ({ status: "handoff", reason: "user-owned", capability: "account.change-password", surfaces }),
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: "account.change-password",
+        surfaces,
+      }),
     })
     const ui = fakeUi(() => [])
     const runtime = createRouteRuntime({ fetch, ui })
@@ -251,7 +300,9 @@ describe("the agent bridge", () => {
 
     const result = await runtime.agent.act({ steps: [{ ref: "Change password", action: "press" }] })
 
-    expect(result.events).toEqual([{ type: "handoff.requested", capability: "account.change-password", reason: "user-owned" }])
+    expect(result.events).toEqual([
+      { type: "handoff.requested", capability: "account.change-password", reason: "user-owned" },
+    ])
   })
 
   it("never puts input in trace events", async () => {

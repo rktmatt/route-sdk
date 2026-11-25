@@ -4,8 +4,12 @@
   animation: handoff-pulse 1.6s ease-in-out 3;
 }
 @keyframes handoff-pulse {
-  50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-amber-400) 40%, transparent); }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-amber-400) 40%, transparent);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .handoff-ring { animation: none; }
+  .handoff-ring {
+    animation: none;
+  }
 }

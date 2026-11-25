@@ -7,7 +7,10 @@ export interface Call {
 }
 
 /** A stand-in for the Route SDK server: `respond` answers each call, every call is recorded. */
-export function fakeServer(respond: (call: Call) => unknown, manifest: unknown = { manifest: "route-sdk/1", capabilities: [] }) {
+export function fakeServer(
+  respond: (call: Call) => unknown,
+  manifest: unknown = { manifest: "route-sdk/1", capabilities: [] },
+) {
   const calls: Call[] = []
   const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url)

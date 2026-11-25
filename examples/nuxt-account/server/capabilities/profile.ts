@@ -9,5 +9,8 @@ export default defineQuery({
   owner: "shared",
   permission: ({ principal }) => principal.authenticated,
   surfaces: [{ id: "profile-form", kind: "page", href: "/settings/profile" }],
-  handler: (_input, { principal, ctx }: HandlerContext<DemoContext>) => ({ userId: principal.userId, ...ctx.account.profile }),
+  handler: (_input, { principal, ctx }: HandlerContext<DemoContext>) => ({
+    userId: principal.userId,
+    ...ctx.account.profile,
+  }),
 })
