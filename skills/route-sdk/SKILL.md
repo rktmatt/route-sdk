@@ -53,6 +53,10 @@ Each entry has `id`, `kind` (`query` | `action`), `description`, `inputSchema` (
 
 ```js
 await routeSdk.query({ capability: "account.profile" }) // read data, no page load
+// Entries with `live: true` can be watched; leave the loop (or call close()) when done:
+for await (const r of routeSdk.query({ capability: "account.profile", live: true })) {
+  /* … */ break
+}
 await routeSdk.act({ capability: "account.update-profile", input: { name: "Ada" } })
 ```
 

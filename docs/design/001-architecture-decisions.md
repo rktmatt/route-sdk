@@ -50,7 +50,7 @@ The brief lists nine primitives. The design constraint is "small and composable"
 
 | Keep | Why |
 |---|---|
-| `defineQuery()` | Read. Optional `live: true` replaces `defineResource()`. |
+| `defineQuery()` | Read. Optional `live: true` (with `invalidatedBy`) replaces `defineResource()`. Streamed over SSE, see 004. |
 | `defineAction()` | Mutation. |
 | `defineWorkflow()` | Composes queries, actions and handoffs. Resumable. |
 | `bind()` | Connects a capability to a UI surface. This is a property of the capability, not a separate registry. |
