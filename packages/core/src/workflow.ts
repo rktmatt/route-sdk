@@ -63,6 +63,14 @@ export function defineWorkflow<In extends StandardSchemaV1, Out, Context = unkno
   definition: WorkflowDefinition<In, Out, Context>,
 ): Action<In, Out, Context> {
   const { run, ...rest } = definition
+  const fields: Record<string, { secret?: boolean } | undefined> = definition.fields ?? {}
+  const secret = Object.keys(fields).filter((name) => fields[name]?.secret)
+  if (secret.length) {
+    // Resuming replays `run` with the input as recorded, and secrets are never recorded.
+    throw new TypeError(
+      `Workflow "${definition.id}" can't take secret input (${secret.join(", ")}): it is stored to resume.`,
+    )
+  }
   const action = defineAction<In, Out, Context>({
     ...rest,
     handler: () => {
