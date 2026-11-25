@@ -159,7 +159,7 @@ The brief's argument holds. The user is already authenticated in their browser, 
   - `action.failed`;
   - `agent.called`, one per bridge call. It names the method, the target and the outcome, never arguments.
 
-  This previews the agent projection of §7 until the execution store exists.
+  This previewed the agent projection of §7. With a store, events of a workflow now come from its stream, projected, and the page no longer reports them itself (007).
 - **Step results report refused changes.** UI SDK reports a canceled change as a successful step with no `changes`. `act({ steps })` adds `ignored`, which lists the `set…` steps whose requested value differs from the value the component holds afterwards. A choice named by its label counts as a match. The result also carries `events`, the route events the steps caused, such as a press that handed off.
 - **Handoff drafts.** When an agent's call is handed off, the runtime keeps its input as a draft. Fields the manifest lists as secret are removed. If the manifest can't be read, nothing is kept. A surface takes the draft once with `useHandoffDraft(capability, apply, { after })` and pre-fills its form after loading current values. A draft is the agent's proposal, so the form validates it like user input. The user still saves.
 
@@ -369,5 +369,5 @@ Follow the NuxtHub pattern: the project works on any host, and hosting platforms
 
 - Grant UX: how a user approves an agent once without a tiring prompt on every capability.
 - ~~Does WebMCP's `consequentialHint` map cleanly onto `confirm`/`irreversible`?~~ Settled in 002 §A.5.
-- Multi-tab: which tab receives `open()` when the workflow is shared.
+- ~~Multi-tab: which tab receives `open()` when the workflow is shared.~~ The tab that last had focus: see 007.
 - ~~Read UI SDK's "History and Undo" and "Run the Model on Your Server" docs before fixing the event model.~~ Done in 005: the store records capability calls only, and UI-level undo stays UI SDK's.
