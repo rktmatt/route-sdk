@@ -58,7 +58,13 @@ export interface RouteRuntimeOptions {
  * Never carries input: a user's private entries stay private.
  */
 export type RouteEvent =
-  | { type: "handoff.requested"; capability: string; reason: "user-owned" | "confirm" }
+  | {
+      type: "handoff.requested"
+      capability: string
+      reason: "user-owned" | "confirm"
+      /** With a server store: the workflow recording this handoff. */
+      workflowId?: string
+    }
   | { type: "handoff.opened"; capability: string; surface: string }
   | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown }
   | { type: "action.failed"; capability: string; actor: ActorKind; code: string }
@@ -156,6 +162,8 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const surfaces = new Map<string, SurfaceOpeners>()
   const listeners = new Set<(event: RouteEvent) => void>()
   const drafts = new Map<string, Record<string, unknown>>()
+  // Workflow of each open handoff, by capability: the person's own call sends it back, which closes the handoff.
+  const handoffWorkflows = new Map<string, string>()
   const draftListeners = new Set<(capability: string) => void>()
   let manifestPromise: Promise<Manifest> | undefined
 
@@ -183,7 +191,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", [ACTOR_HEADER]: actor },
-        body: JSON.stringify({ capability, input, idempotencyKey }),
+        body: JSON.stringify({ capability, input, idempotencyKey, workflowId: handoffWorkflows.get(capability) }),
         ...(signal ? { signal } : {}),
       })
       body = (await readJson<ActResponse>(response)) ?? {
@@ -199,7 +207,16 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (kind === "action") {
       if (body.status === "ok") emit({ type: "action.completed", capability, actor, output: body.output })
       else if (body.status === "error") emit({ type: "action.failed", capability, actor, code: body.error.code })
-      else emit({ type: "handoff.requested", capability, reason: body.reason })
+      else {
+        if (body.workflowId) handoffWorkflows.set(body.capability, body.workflowId)
+        emit({
+          type: "handoff.requested",
+          capability: body.capability,
+          reason: body.reason,
+          ...(body.workflowId ? { workflowId: body.workflowId } : {}),
+        })
+      }
+      if (body.status === "ok" && actor === "user") handoffWorkflows.delete(capability)
     }
     return body
   }
@@ -320,19 +337,21 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       ...(input.signal ? { signal: input.signal } : {}),
     })
     if (result.status !== "handoff") return result
-    await storeDraft(input.capability, input.input)
+    // A workflow hands off one of its steps: open that step's surface. The draft only fits the capability called.
+    const handedOff = result.capability
+    if (handedOff === input.capability) await storeDraft(input.capability, input.input)
     if (input.open === false) return result
     if (input.open === "deferred") {
       setTimeout(() => {
-        open(input.capability, result.surfaces)
-          .then((opened) => emit({ type: "handoff.opened", capability: input.capability, surface: opened.surface.id }))
+        open(handedOff, result.surfaces)
+          .then((opened) => emit({ type: "handoff.opened", capability: handedOff, surface: opened.surface.id }))
           .catch(() => {})
       }, 0)
       return result
     }
 
-    const opened = await open(input.capability, result.surfaces)
-    emit({ type: "handoff.opened", capability: input.capability, surface: opened.surface.id })
+    const opened = await open(handedOff, result.surfaces)
+    emit({ type: "handoff.opened", capability: handedOff, surface: opened.surface.id })
     return { ...result, opened }
   }
 

@@ -253,6 +253,62 @@ describe("agent.act on a capability", () => {
   })
 })
 
+describe("handoff workflows", () => {
+  it("sends the handoff's workflow back with the person's call, once", async () => {
+    let answer: unknown = {
+      status: "handoff",
+      reason: "user-owned",
+      capability: "account.change-password",
+      surfaces: [],
+      workflowId: "wf_1",
+    }
+    const fetch = fakeFetch({ "/_route/act": () => answer })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const events: RouteEvent[] = []
+    runtime.agent.onEvent((e) => events.push(e))
+
+    await runtime.agent.act({ capability: "account.change-password", open: false })
+    expect(events[0]).toMatchObject({ type: "handoff.requested", workflowId: "wf_1" })
+
+    answer = { status: "ok", output: { sessionsRevoked: 3 } }
+    await runtime.call("action", "account.change-password", { next: "x" }, { actor: "user" })
+    await runtime.call("action", "account.change-password", { next: "x" }, { actor: "user" })
+
+    const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init!.body)))
+    expect(bodies.map((b) => b.workflowId)).toEqual([undefined, "wf_1", undefined])
+  })
+
+  it("opens the surface of the step a workflow handed off", async () => {
+    const navigate = vi.fn(() => {
+      const root = document.createElement("section")
+      root.dataset.surface = "password-form"
+      document.body.append(root)
+    })
+    const fetch = fakeFetch({
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: "account.change-password",
+        surfaces,
+        workflowId: "wf_2",
+      }),
+    })
+    const runtime = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => []) })
+    const events: RouteEvent[] = []
+    runtime.agent.onEvent((e) => events.push(e))
+
+    const result = await runtime.agent.act({ capability: "account.secure", input: { alerts: true } })
+
+    expect(result.opened?.capability).toBe("account.change-password")
+    expect(events).toContainEqual({
+      type: "handoff.opened",
+      capability: "account.change-password",
+      surface: "password-form",
+    })
+    expect(runtime.takeDraft("account.change-password")).toBeUndefined()
+  })
+})
+
 describe("handoff drafts", () => {
   const handoff = () => ({
     status: "handoff",
