@@ -90,7 +90,7 @@ export const changePassword = defineAction({
 // client — Vue adapter (Nuxt: auto-imported)
 const overlay = useOverlay() // Nuxt UI
 useSurface("password-form", {
-  modal: () => overlay.create(PasswordChangeModal).open(), // resolves when mounted
+  modal: () => overlay.create(PasswordChangeModal).open(), // settles on close: open() waits for data-surface instead
 })
 ```
 
@@ -98,8 +98,8 @@ useSurface("password-form", {
 
 1. If a registered client opener for the surface exists (modal or embedded), call it.
 2. Otherwise navigate to `href`, using the router adapter for SPA navigation and a full load as fallback.
-3. Wait until UI SDK registers the bound primitive (`snapshot()` contains it).
-4. Return the snapshot **scoped to that surface**, so the agent continues with ordinary UI SDK `act({ steps })`.
+3. Wait until the surface's `data-surface` root is in the DOM. An opener's return value is ignored, except a rejection.
+4. Return the snapshot **scoped to that surface**, so the agent continues with ordinary UI SDK `act({ steps })`. Scoping is by difference: the components that were not on the page before opening. When the surface was already shown, every on-page component is returned.
 
 A surface id matches a UI SDK primitive's `name` (or a `data-surface` attribute on a wrapper). This match is the only link between the two SDKs.
 
