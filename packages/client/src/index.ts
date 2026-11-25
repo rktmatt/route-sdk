@@ -7,14 +7,18 @@ import {
   type DiscoverEntry,
   type DiscoverResponse,
   type Manifest,
+  type ProjectedEvent,
   type Surface,
 } from "@route-sdk/core"
 import { createAgent, type AgentComponent, type AgentStep } from "@ui-sdk/core/agent"
 import { openLiveQuery, type LiveQuery } from "./live.ts"
+import { createTabs, type Tabs } from "./tabs.ts"
+import { openWorkflow, type WorkflowHandle } from "./workflows.ts"
 import { registerWebMcp, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type { ActResponse, DiscoverEntry }
 export type { LiveQuery } from "./live.ts"
+export type { WorkflowHandle, WorkflowState } from "./workflows.ts"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 export type UiAgent = ReturnType<typeof createAgent>
@@ -66,14 +70,17 @@ export type RouteEvent =
       workflowId?: string
     }
   | { type: "handoff.opened"; capability: string; surface: string }
-  | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown }
-  | { type: "action.failed"; capability: string; actor: ActorKind; code: string }
+  /** The person finished a handoff, in this tab or any other, on any device. */
+  | { type: "handoff.completed"; capability: string; workflowId: string }
+  /** With `workflowId`, it came from the workflow's stream, with the agent's view of the output. */
+  | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown; workflowId?: string }
+  | { type: "action.failed"; capability: string; actor: ActorKind; code: string; workflowId?: string }
   | AgentCall
 
 /** One call an agent made through the bridge. Records what it touched, never what it typed. */
 export interface AgentCall {
   type: "agent.called"
-  method: "manifest" | "discover" | "open" | "snapshot" | "act" | "query"
+  method: "manifest" | "discover" | "open" | "snapshot" | "act" | "query" | "resume"
   /** Capability id, search text, or the refs of UI steps. */
   target?: string
   /** `ok`, `handoff`, `error`, or for UI steps `ok`, `ignored` (a change was canceled) or `failed`. */
@@ -119,6 +126,11 @@ export interface RouteAgent {
   /** A live query: the current result, then each update the server pushes. */
   query(input: { capability: string; input?: unknown; live: true }): LiveQuery
   query(input: { capability: string; input?: unknown; signal?: AbortSignal }): Promise<ActResponse>
+  /**
+   * Follow a workflow from where it is: its state so far, then each new event, as the agent sees them. Works after a
+   * reload or on another device with the owner's session.
+   */
+  resume(input: { workflowId: string }): Promise<WorkflowHandle>
   /** UI SDK value changes on the page. */
   subscribe: UiAgent["subscribe"]
   /** Capability lifecycle events on the page. */
@@ -164,6 +176,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const drafts = new Map<string, Record<string, unknown>>()
   // Workflow of each open handoff, by capability: the person's own call sends it back, which closes the handoff.
   const handoffWorkflows = new Map<string, string>()
+  // Workflows this tab follows, as the agent. Their streams replace page-local events for calls inside them.
+  const followed = new Map<string, Promise<WorkflowHandle | undefined>>()
+  const connected = new Set<string>()
+  let tabs: Tabs | undefined
   const draftListeners = new Set<(capability: string) => void>()
   let manifestPromise: Promise<Manifest> | undefined
 
@@ -185,13 +201,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     input: unknown,
     { actor, idempotencyKey, signal }: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse> {
+    const workflowId = handoffWorkflows.get(capability)
     let body: ActResponse
     try {
       const response = await fetchImpl(`${basePath}/${kind === "action" ? "act" : "query"}`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", [ACTOR_HEADER]: actor },
-        body: JSON.stringify({ capability, input, idempotencyKey, workflowId: handoffWorkflows.get(capability) }),
+        body: JSON.stringify({ capability, input, idempotencyKey, workflowId }),
         ...(signal ? { signal } : {}),
       })
       body = (await readJson<ActResponse>(response)) ?? {
@@ -204,11 +221,18 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         : { status: "error", error: { code: "network_error", message: "The request did not reach the server." } }
     }
 
+    // The workflow's stream reports this call, to every tab, with the agent's view of it.
+    const streamed = workflowId !== undefined && connected.has(workflowId)
     if (kind === "action") {
-      if (body.status === "ok") emit({ type: "action.completed", capability, actor, output: body.output })
-      else if (body.status === "error") emit({ type: "action.failed", capability, actor, code: body.error.code })
-      else {
-        if (body.workflowId) handoffWorkflows.set(body.capability, body.workflowId)
+      if (body.status === "ok") {
+        if (!streamed) emit({ type: "action.completed", capability, actor, output: body.output })
+      } else if (body.status === "error") {
+        if (!streamed) emit({ type: "action.failed", capability, actor, code: body.error.code })
+      } else {
+        if (body.workflowId) {
+          handoffWorkflows.set(body.capability, body.workflowId)
+          follow(body.workflowId)
+        }
         emit({
           type: "handoff.requested",
           capability: body.capability,
@@ -230,6 +254,92 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         signal,
       }),
     )
+  }
+
+  const workflowStream = (workflowId: string) => (signal: AbortSignal) =>
+    fetchImpl(`${basePath}/workflows/${encodeURIComponent(workflowId)}/events`, {
+      credentials: "same-origin",
+      headers: { accept: "text/event-stream", [ACTOR_HEADER]: "agent" },
+      signal,
+    })
+
+  function tabsOf(): Tabs {
+    if (!tabs) {
+      tabs = createTabs()
+      tabs.onFollow((workflowId) => follow(workflowId, false))
+    }
+    return tabs
+  }
+
+  function onWorkflowEvent(workflowId: string, event: ProjectedEvent, isLive: boolean): void {
+    const capability = event.capability
+    if (!capability) return
+    switch (event.type) {
+      case "handoff.opened": {
+        handoffWorkflows.set(capability, workflowId)
+        if (!isLive) return
+        // A handoff this tab didn't ask for, such as the next step of a resumed workflow: the focused tab opens it.
+        const reason = event.data?.reason === "confirm" ? "confirm" : "user-owned"
+        emit({ type: "handoff.requested", capability, reason, workflowId })
+        if (tabsOf().hasFocus()) {
+          open(capability)
+            .then((opened) => emit({ type: "handoff.opened", capability, surface: opened.surface.id }))
+            .catch(() => {})
+        }
+        return
+      }
+      case "handoff.completed":
+        if (handoffWorkflows.get(capability) === workflowId) handoffWorkflows.delete(capability)
+        if (isLive) emit({ type: "handoff.completed", capability, workflowId })
+        return
+      case "action.completed":
+        if (isLive) {
+          emit({
+            type: "action.completed",
+            capability,
+            actor: event.actor.kind,
+            output: event.data?.output,
+            workflowId,
+          })
+        }
+        return
+      case "action.failed":
+        if (isLive) {
+          const code = event.data?.error?.code ?? "failed"
+          emit({ type: "action.failed", capability, actor: event.actor.kind, code, workflowId })
+        }
+        return
+      case "action.requested":
+      case "workflow.started":
+      case "workflow.completed":
+      case "workflow.failed":
+    }
+  }
+
+  /** Follow a workflow's stream in this tab, and ask the other tabs to follow it too. */
+  function follow(workflowId: string, share = true): void {
+    if (typeof window === "undefined" || followed.has(workflowId)) return
+    if (share) tabsOf().follow(workflowId)
+    let handle: WorkflowHandle | undefined
+    const pending = openWorkflow(workflowId, workflowStream(workflowId), (event, isLive) => {
+      onWorkflowEvent(workflowId, event, isLive)
+      // Nothing more will happen: stop following.
+      if (isLive && handle && (handle.state.status === "completed" || handle.state.status === "failed")) {
+        handle.close()
+        followed.delete(workflowId)
+        connected.delete(workflowId)
+      }
+    })
+      .then((opened) => {
+        handle = opened
+        connected.add(workflowId)
+        return opened
+      })
+      .catch(() => {
+        followed.delete(workflowId)
+        return undefined
+      })
+    followed.set(workflowId, pending)
   }
 
   function manifest(): Promise<Manifest> {
@@ -517,6 +627,16 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
             (found) => ("error" in found ? "error" : `${found.length} found`),
           )
     }) as RouteAgent["query"],
+    resume: ({ workflowId }) =>
+      traced(
+        "resume",
+        workflowId,
+        () => {
+          follow(workflowId)
+          return openWorkflow(workflowId, workflowStream(workflowId))
+        },
+        (handle) => handle.state.status,
+      ),
     subscribe: (listener) => ui().subscribe(listener),
     onEvent,
   }

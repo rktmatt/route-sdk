@@ -274,7 +274,9 @@ describe("handoff workflows", () => {
     await runtime.call("action", "account.change-password", { next: "x" }, { actor: "user" })
     await runtime.call("action", "account.change-password", { next: "x" }, { actor: "user" })
 
-    const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init!.body)))
+    const bodies = fetch.mock.calls
+      .filter(([url]) => url === "/_route/act")
+      .map(([, init]) => JSON.parse(String(init!.body)))
     expect(bodies.map((b) => b.workflowId)).toEqual([undefined, "wf_1", undefined])
   })
 
