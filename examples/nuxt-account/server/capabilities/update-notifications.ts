@@ -5,7 +5,8 @@ import type { DemoContext } from "../utils/account-store"
 // Shared, but `confirm`: the agent may prepare the form, the user saves it.
 export default defineAction({
   id: "account.update-notifications",
-  description: "Choose which email notifications the signed-in user receives: security alerts, product updates and the activity digest.",
+  description:
+    "Choose which email notifications the signed-in user receives: security alerts, product updates and the activity digest.",
   input: z.object({
     securityAlerts: z.boolean(),
     productUpdates: z.boolean(),

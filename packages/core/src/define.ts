@@ -62,30 +62,42 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   readonly __context?: Context
 }
 
-export interface QueryDefinition<In extends StandardSchemaV1 = StandardSchemaV1, Out = unknown, Context = unknown>
-  extends CapabilityBase<In, Context> {
+export interface QueryDefinition<
+  In extends StandardSchemaV1 = StandardSchemaV1,
+  Out = unknown,
+  Context = unknown,
+> extends CapabilityBase<In, Context> {
   /** Pushes updates to subscribers (replaces a separate `defineResource`). */
   live?: boolean
   handler: (input: StandardSchemaV1.InferOutput<In>, context: HandlerContext<Context>) => Out | Promise<Out>
 }
 
-export interface ActionDefinition<In extends StandardSchemaV1 = StandardSchemaV1, Out = unknown, Context = unknown>
-  extends CapabilityBase<In, Context> {
+export interface ActionDefinition<
+  In extends StandardSchemaV1 = StandardSchemaV1,
+  Out = unknown,
+  Context = unknown,
+> extends CapabilityBase<In, Context> {
   /** An agent may not run this without a human approving it: agent calls get a handoff. */
   confirm?: boolean
   irreversible?: boolean
   handler: (input: StandardSchemaV1.InferOutput<In>, context: HandlerContext<Context>) => Out | Promise<Out>
 }
 
-export interface Query<In extends StandardSchemaV1 = StandardSchemaV1, Out = unknown, Context = unknown>
-  extends QueryDefinition<In, Out, Context> {
+export interface Query<
+  In extends StandardSchemaV1 = StandardSchemaV1,
+  Out = unknown,
+  Context = unknown,
+> extends QueryDefinition<In, Out, Context> {
   kind: "query"
   owner: Owner
   version: number
 }
 
-export interface Action<In extends StandardSchemaV1 = StandardSchemaV1, Out = unknown, Context = unknown>
-  extends ActionDefinition<In, Out, Context> {
+export interface Action<
+  In extends StandardSchemaV1 = StandardSchemaV1,
+  Out = unknown,
+  Context = unknown,
+> extends ActionDefinition<In, Out, Context> {
   kind: "action"
   owner: Owner
   version: number

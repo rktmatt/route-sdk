@@ -11,7 +11,13 @@ import {
 } from "@route-sdk/core"
 import { createAgent, type AgentComponent, type AgentStep } from "@ui-sdk/core/agent"
 
+export { DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
+
+/** The actor a press runs as, from a UI SDK change `source`: a press made by an agent runs as the agent. */
+export function actorFromSource(source: string | undefined): ActorKind {
+  return source === "agent" ? "agent" : "user"
+}
 
 export type UiAgent = ReturnType<typeof createAgent>
 type UiActResult = Awaited<ReturnType<UiAgent["act"]>>
@@ -85,7 +91,12 @@ export interface RouteAgent {
   open(capabilityId: string): Promise<OpenResult>
   snapshot(): AgentComponent[]
   act(input: { steps: AgentStep[] }): Promise<StepsActResult>
-  act(input: { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean }): Promise<CapabilityActResult>
+  act(input: {
+    capability: string
+    input?: unknown
+    idempotencyKey?: string
+    open?: boolean
+  }): Promise<CapabilityActResult>
   query(input: { text?: string; within?: string; kind?: string }): Promise<UiQueryResult>
   query(input: { capability: string; input?: unknown }): Promise<ActResponse>
   /** UI SDK value changes on the page. */
@@ -205,7 +216,11 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       })
       const timer = setTimeout(() => {
         cleanup()
-        reject(new Error(`Surface "${id}" did not appear within ${openTimeoutMs}ms. Mark its root with data-surface="${id}".`))
+        reject(
+          new Error(
+            `Surface "${id}" did not appear within ${openTimeoutMs}ms. Mark its root with data-surface="${id}".`,
+          ),
+        )
       }, openTimeoutMs)
       const cleanup = () => {
         observer.disconnect()
@@ -223,9 +238,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
     const withOpener = candidates.find((s) => s.kind !== "page" && surfaces.get(s.id)?.[s.kind])
     const surface = withOpener ?? candidates.find((s) => s.href)
-    if (!surface) throw new Error(`No surface of "${capabilityId}" can be opened here: register an opener or give it an href.`)
+    if (!surface)
+      throw new Error(`No surface of "${capabilityId}" can be opened here: register an opener or give it an href.`)
 
-    const before = new Set(ui().snapshot().map((c) => c.ref))
+    const before = new Set(
+      ui()
+        .snapshot()
+        .map((c) => c.ref),
+    )
     const alreadyShown = document.querySelector(surfaceSelector(surface.id)) !== null
 
     if (!alreadyShown) {
@@ -235,7 +255,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       await nextFrame()
     }
 
-    const onPage = ui().snapshot().filter((c) => !c.offPage && c.component !== "more")
+    const onPage = ui()
+      .snapshot()
+      .filter((c) => !c.offPage && c.component !== "more")
     const appeared = onPage.filter((c) => !before.has(c.ref))
     return { capability: capabilityId, surface, components: appeared.length ? appeared : onPage }
   }
@@ -277,7 +299,11 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
    * UI SDK reports a canceled change as a successful step with no `changes`, so compare what was asked
    * for with the value the component holds afterwards.
    */
-  function wasIgnored(step: AgentStep | undefined, done: UiActResult["steps"][number], values: Record<string, unknown>): boolean {
+  function wasIgnored(
+    step: AgentStep | undefined,
+    done: UiActResult["steps"][number],
+    values: Record<string, unknown>,
+  ): boolean {
     if (!step?.action.startsWith("set") || done.changes?.length) return false
     const entry = Object.entries(values).find(([key]) => key === done.ref || key.startsWith(`${done.ref} `))
     if (!entry) return true
@@ -286,7 +312,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (actual === requested) return false
     if (typeof requested !== "string" || typeof actual !== "string") return true
     // A choice may be named by its label ("Daily") while the component holds its value ("daily").
-    const component = ui().snapshot().find((c) => c.ref === done.ref)
+    const component = ui()
+      .snapshot()
+      .find((c) => c.ref === done.ref)
     const item = component?.items?.find((i) => i.label.toLowerCase() === requested.toLowerCase())
     return (item?.value ?? requested).toLowerCase() !== actual.toLowerCase()
   }
@@ -313,10 +341,21 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   }
 
   /** Time a bridge call and report it as an `agent.called` event. */
-  async function traced<T>(method: AgentCall["method"], target: string | undefined, run: () => Promise<T>, outcome: (value: T) => string): Promise<T> {
+  async function traced<T>(
+    method: AgentCall["method"],
+    target: string | undefined,
+    run: () => Promise<T>,
+    outcome: (value: T) => string,
+  ): Promise<T> {
     const started = performance.now()
     const report = (result: string) =>
-      emit({ type: "agent.called", method, ...(target ? { target } : {}), outcome: result, ms: Math.round(performance.now() - started) })
+      emit({
+        type: "agent.called",
+        method,
+        ...(target ? { target } : {}),
+        outcome: result,
+        ms: Math.round(performance.now() - started),
+      })
     try {
       const value = await run()
       report(outcome(value))
@@ -332,24 +371,56 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
   const agent: RouteAgent = {
     manifest: () => traced("manifest", undefined, manifest, () => "ok"),
-    discover: (query) => traced("discover", query, () => discover(query), (found) => `${found.length} found`),
-    open: (capabilityId) => traced("open", capabilityId, () => open(capabilityId), (opened) => `opened ${opened.surface.id}`),
+    discover: (query) =>
+      traced(
+        "discover",
+        query,
+        () => discover(query),
+        (found) => `${found.length} found`,
+      ),
+    open: (capabilityId) =>
+      traced(
+        "open",
+        capabilityId,
+        () => open(capabilityId),
+        (opened) => `opened ${opened.surface.id}`,
+      ),
     snapshot: () => {
       const components = ui().snapshot()
       emit({ type: "agent.called", method: "snapshot", outcome: `${components.length} components`, ms: 0 })
       return components
     },
-    act: ((input: { steps: AgentStep[] } | { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean }) =>
+    act: ((
+      input: { steps: AgentStep[] } | { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean },
+    ) =>
       "steps" in input
-        ? traced("act", stepsTarget(input.steps), () => actOnSteps(input), (result) =>
-            !result.ok ? "failed" : result.events.some((e) => e.type === "handoff.requested") ? "handoff" : result.ignored.length ? "ignored" : "ok",
+        ? traced(
+            "act",
+            stepsTarget(input.steps),
+            () => actOnSteps(input),
+            (result) =>
+              !result.ok
+                ? "failed"
+                : result.events.some((e) => e.type === "handoff.requested")
+                  ? "handoff"
+                  : result.ignored.length
+                    ? "ignored"
+                    : "ok",
           )
         : traced("act", input.capability, () => actOnCapability(input), responseOutcome)) as RouteAgent["act"],
     query: ((input: { capability: string; input?: unknown } | { text?: string; within?: string; kind?: string }) =>
       "capability" in input
-        ? traced("query", input.capability, () => call("query", input.capability, input.input ?? {}, { actor: "agent" }), responseOutcome)
-        : traced("query", input.within ?? input.text ?? input.kind, () => ui().query(input), (found) =>
-            "error" in found ? "error" : `${found.length} found`,
+        ? traced(
+            "query",
+            input.capability,
+            () => call("query", input.capability, input.input ?? {}, { actor: "agent" }),
+            responseOutcome,
+          )
+        : traced(
+            "query",
+            input.within ?? input.text ?? input.kind,
+            () => ui().query(input),
+            (found) => ("error" in found ? "error" : `${found.length} found`),
           )) as RouteAgent["query"],
     subscribe: (listener) => ui().subscribe(listener),
     onEvent,

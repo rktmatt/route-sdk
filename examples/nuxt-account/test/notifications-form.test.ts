@@ -13,16 +13,21 @@ function setup() {
   const server = fakeServer(
     (call: Call) => {
       if (call.path.endsWith("/query")) return { status: "ok", output: stored }
-      if (call.actor === "agent") return { status: "handoff", reason: "confirm", capability: call.body.capability, surfaces: [] }
+      if (call.actor === "agent")
+        return { status: "handoff", reason: "confirm", capability: call.body.capability, surfaces: [] }
       return { status: "ok", output: call.body.input }
     },
     { manifest: "route-sdk/1", capabilities: [{ id: "account.update-notifications", secretFields: [], surfaces: [] }] },
   )
   const sdk = createRouteSdk({ fetch: server.fetch, ui })
-  return { ...server, sdk, mountForm: async () => {
-    wrapper = mount(NotificationsForm, { global: { plugins: [sdk] }, attachTo: document.body })
-    await flushPromises()
-  } }
+  return {
+    ...server,
+    sdk,
+    mountForm: async () => {
+      wrapper = mount(NotificationsForm, { global: { plugins: [sdk] }, attachTo: document.body })
+      await flushPromises()
+    },
+  }
 }
 
 const state = (label: string) => ui.snapshot().find((c) => !c.offPage && c.label === label)

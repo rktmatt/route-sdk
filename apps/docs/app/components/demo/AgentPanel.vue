@@ -18,8 +18,9 @@ const busy = ref(false)
 const collapsed = useState("demo-panel-collapsed", () => false)
 let nextId = 0
 
-const output = <T,>(result: ActResponse) => (result.status === "ok" ? (result.output as T) : undefined)
-const failure = (result: ActResponse) => (result.status === "error" ? result.error.message : `Unexpected ${result.status}.`)
+const output = <T>(result: ActResponse) => (result.status === "ok" ? (result.output as T) : undefined)
+const failure = (result: ActResponse) =>
+  result.status === "error" ? result.error.message : `Unexpected ${result.status}.`
 
 const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn, "reply" | "tone">> }[] = [
   {
@@ -54,7 +55,8 @@ const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn,
       })
       if (result.status !== "handoff") return { reply: failure(result), tone: "error" }
       return {
-        reply: "I opened your notification settings and filled them in. This one needs your approval: check the values and press Save preferences.",
+        reply:
+          "I opened your notification settings and filled them in. This one needs your approval: check the values and press Save preferences.",
         tone: "handoff",
       }
     },
@@ -65,7 +67,10 @@ const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn,
     async run() {
       const result = await agent.act({ capability: "account.change-password" })
       if (result.status !== "handoff") return { reply: failure(result), tone: "error" }
-      return { reply: "Only you can change your password. I opened the form for you; I can't read or fill it.", tone: "handoff" }
+      return {
+        reply: "Only you can change your password. I opened the form for you; I can't read or fill it.",
+        tone: "handoff",
+      }
     },
   },
   {
@@ -73,7 +78,9 @@ const scenarios: { prompt: string; search: string; run: () => Promise<Pick<Turn,
     search: "password",
     async run() {
       await agent.open("account.change-password")
-      const result = await agent.act({ steps: [{ ref: "New password", action: "setValue", args: ["correct-horse-42"] }] })
+      const result = await agent.act({
+        steps: [{ ref: "New password", action: "setValue", args: ["correct-horse-42"] }],
+      })
       return result.ignored.length || !result.ok
         ? { reply: "The page refused: password fields are yours alone. Nothing was typed.", tone: "refused" }
         : { reply: "That shouldn't have worked.", tone: "error" }
@@ -139,40 +146,44 @@ const kind: Record<string, string> = {
       />
     </header>
     <template v-if="!collapsed">
+      <div class="flex flex-wrap gap-1.5 border-b border-default px-4 py-3">
+        <UButton
+          v-for="scenario in scenarios"
+          :key="scenario.prompt"
+          :label="scenario.prompt"
+          :disabled="busy"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          @click="play(scenario)"
+        />
+      </div>
 
-    <div class="flex flex-wrap gap-1.5 border-b border-default px-4 py-3">
-      <UButton
-        v-for="scenario in scenarios"
-        :key="scenario.prompt"
-        :label="scenario.prompt"
-        :disabled="busy"
-        size="xs"
-        color="neutral"
-        variant="outline"
-        @click="play(scenario)"
-      />
-    </div>
-
-    <ol class="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-sm">
-      <li v-if="!transcript.length" class="text-muted">
-        Pick a request. The simulated agent works only through <code>window.routeSdk</code>, like a real in-page agent.
-      </li>
-      <li v-for="turn in transcript" :key="turn.id" class="space-y-1.5">
-        <p class="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-1.5 text-inverted">{{ turn.prompt }}</p>
-        <p v-if="!turn.reply" class="text-muted">Working…</p>
-        <p v-else class="max-w-[90%] rounded-lg border px-3 py-1.5" :class="tone[turn.tone ?? 'ok']">{{ turn.reply }}</p>
-      </li>
-    </ol>
-
-    <details class="border-t border-default px-4 py-2 text-xs" open>
-      <summary class="cursor-pointer font-medium text-muted">Calls through the bridge ({{ entries.length }})</summary>
-      <ol class="mt-2 max-h-36 space-y-0.5 overflow-auto font-mono">
-        <li v-for="entry in entries" :key="entry.id" class="flex gap-2">
-          <span class="w-14 shrink-0 font-semibold" :class="kind[entry.kind]">{{ entry.kind }}</span>
-          <span class="min-w-0 break-words">{{ entry.text }}<span v-if="entry.detail" class="text-muted"> · {{ entry.detail }}</span></span>
+      <ol class="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-sm">
+        <li v-if="!transcript.length" class="text-muted">
+          Pick a request. The simulated agent works only through <code>window.routeSdk</code>, like a real in-page
+          agent.
+        </li>
+        <li v-for="turn in transcript" :key="turn.id" class="space-y-1.5">
+          <p class="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-1.5 text-inverted">{{ turn.prompt }}</p>
+          <p v-if="!turn.reply" class="text-muted">Working…</p>
+          <p v-else class="max-w-[90%] rounded-lg border px-3 py-1.5" :class="tone[turn.tone ?? 'ok']">
+            {{ turn.reply }}
+          </p>
         </li>
       </ol>
-    </details>
+
+      <details class="border-t border-default px-4 py-2 text-xs" open>
+        <summary class="cursor-pointer font-medium text-muted">Calls through the bridge ({{ entries.length }})</summary>
+        <ol class="mt-2 max-h-36 space-y-0.5 overflow-auto font-mono">
+          <li v-for="entry in entries" :key="entry.id" class="flex gap-2">
+            <span class="w-14 shrink-0 font-semibold" :class="kind[entry.kind]">{{ entry.kind }}</span>
+            <span class="min-w-0 break-words"
+              >{{ entry.text }}<span v-if="entry.detail" class="text-muted"> · {{ entry.detail }}</span></span
+            >
+          </li>
+        </ol>
+      </details>
     </template>
   </aside>
 </template>

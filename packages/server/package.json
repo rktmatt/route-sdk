@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "description": "Fetch-standard HTTP handler exposing capabilities to agents.",
   "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -12,9 +15,6 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",

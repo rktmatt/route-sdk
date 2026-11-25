@@ -71,13 +71,20 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
   <form class="flex max-w-md flex-col gap-5" novalidate @submit.prevent>
     <Field name="name" :invalid="error ? true : undefined" class="flex flex-col gap-1.5">
       <FieldLabel class="text-sm font-medium">Display name</FieldLabel>
-      <Input v-model:value="name" class="rounded-md border border-default bg-default px-3 py-2 outline-none focus:ring-2 focus:ring-primary" />
+      <Input
+        v-model:value="name"
+        class="rounded-md border border-default bg-default px-3 py-2 outline-none focus:ring-2 focus:ring-primary"
+      />
       <FieldError v-if="error" match class="text-xs text-error">{{ error }}</FieldError>
     </Field>
 
     <Field name="email" class="flex flex-col gap-1.5">
       <FieldLabel class="text-sm font-medium">Email</FieldLabel>
-      <Input :value="profile?.email ?? ''" readonly class="rounded-md border border-default bg-muted px-3 py-2 text-muted" />
+      <Input
+        :value="profile?.email ?? ''"
+        readonly
+        class="rounded-md border border-default bg-muted px-3 py-2 text-muted"
+      />
       <FieldDescription class="text-xs text-muted">Contact support to change your email.</FieldDescription>
     </Field>
 
@@ -100,7 +107,10 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
       </Select>
     </Field>
 
-    <Button class="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-inverted data-pending:opacity-60" @click="submit">
+    <Button
+      class="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-inverted data-pending:opacity-60"
+      @click="submit"
+    >
       Save profile
     </Button>
     <p v-if="status" role="status" class="text-sm text-success">{{ status }}</p>

@@ -30,11 +30,17 @@ describe("authorize", () => {
   })
 
   it("checks permission before ownership", async () => {
-    expect(await authorize(make("user", { allowed: false }), as("agent"))).toEqual({ type: "forbidden", reason: "permission" })
+    expect(await authorize(make("user", { allowed: false }), as("agent"))).toEqual({
+      type: "forbidden",
+      reason: "permission",
+    })
   })
 
   it("hands confirm actions to a human only when an agent calls them", async () => {
-    expect(await authorize(make("shared", { confirm: true }), as("agent"))).toEqual({ type: "handoff", reason: "confirm" })
+    expect(await authorize(make("shared", { confirm: true }), as("agent"))).toEqual({
+      type: "handoff",
+      reason: "confirm",
+    })
     expect(await authorize(make("shared", { confirm: true }), as("user"))).toEqual({ type: "execute" })
   })
 })

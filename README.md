@@ -8,15 +8,30 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 
 ## Packages
 
-| Package | Purpose |
-|---|---|
-| `@route-sdk/core` | `defineQuery`, `defineAction`, policy types, manifest builder |
-| `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints |
+| Package             | Purpose                                                            |
+| ------------------- | ------------------------------------------------------------------ |
+| `@route-sdk/core`   | `defineQuery`, `defineAction`, policy types, manifest builder      |
+| `@route-sdk/server` | Fetch-standard handler for the manifest and capability endpoints   |
 | `@route-sdk/client` | Browser bridge: `discover`, `open`, `act`, wrapping UI SDK's agent |
-| `@route-sdk/vue` | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent` |
-| `@route-sdk/nuxt` | Nuxt module wiring server, client and router |
+| `@route-sdk/vue`    | `useCapability`, `useHandoffDraft`, `useSurface`, `useRouteAgent`  |
+| `@route-sdk/nuxt`   | Nuxt module wiring server, client and router                       |
+| `@route-sdk/react`  | `<RouteSdkProvider>` and the same hooks for React 19               |
+| `@route-sdk/next`   | App Router route handlers / `proxy.ts`, router-wired provider      |
+| `@route-sdk/svelte` | Svelte 5 helpers, and a SvelteKit `handle` (`/kit`)                |
+| `@route-sdk/solid`  | `<RouteSdkProvider>` and primitives for Solid 2                    |
+| `@route-sdk/web`    | `<route-surface>` custom element and plain functions, no framework |
 
-`examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI).
+`examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI). The same account app exists for every adapter, sharing its capabilities, demo store and styles through `examples/account-shared`:
+
+| Example                   | Run               | Port | Shows                                                                            |
+| ------------------------- | ----------------- | ---- | -------------------------------------------------------------------------------- |
+| `examples/react-account`  | `pnpm dev:react`  | 5173 | React 19 + Vite; endpoints served by a Vite plugin                               |
+| `examples/next-account`   | `pnpm dev:next`   | 3001 | App Router route handlers, `proxy.ts` session, router-wired provider             |
+| `examples/svelte-account` | `pnpm dev:svelte` | 5176 | SvelteKit `handle`, `setRouteSdk` with `goto`                                    |
+| `examples/solid-account`  | `pnpm dev:solid`  | 5174 | Solid 2 + Vite                                                                   |
+| `examples/web-account`    | `pnpm dev:web`    | 5175 | `<route-surface>` pages, and an embedded notifications panel that opens in place |
+
+Each has a profile (shared action, live update), notifications (`confirm` handoff, pre-filled from the agent's draft) and a password form (user-owned: agent input is refused).
 
 ## Development
 
@@ -51,12 +66,12 @@ See [docs/design/001-architecture-decisions.md](docs/design/001-architecture-dec
 
 The home page has no links to settings. An agent with the [`route-sdk` skill](skills/route-sdk/SKILL.md) (already linked in `.claude/skills/`) finds everything through `window.routeSdk`:
 
-| Ask the agent | What happens |
-| --- | --- |
-| "What's my email?" | `query("account.profile")`: answered without loading a page. |
-| "Rename me to Ada" | `act("account.update-profile")`: done in one call; an open profile page updates live. |
+| Ask the agent                            | What happens                                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "What's my email?"                       | `query("account.profile")`: answered without loading a page.                                                                                                                                           |
+| "Rename me to Ada"                       | `act("account.update-profile")`: done in one call; an open profile page updates live.                                                                                                                  |
 | "Turn off security alerts, daily digest" | `act("account.update-notifications", { securityAlerts: false, digest: "daily" })` hands off (`confirm`): the form opens pre-filled with the agent's values, and the user checks them and presses Save. |
-| "Change my password" | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it. |
+| "Change my password"                     | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it.                                                          |
 
 ## POC limitations
 

@@ -10,16 +10,16 @@ This document answers the brief's open questions and narrows the primitive set b
 
 UI SDK is a browser-only behavior kernel plus an in-page agent bridge.
 
-| UI SDK has | Route SDK must add |
-|---|---|
-| `definePrimitive({ name, state, api, slots, agent })` | Server capabilities (queries, actions, workflows) |
-| `createAgent({ allow })` → `snapshot()`, `act({ steps })`, `query()`, `subscribe()` | `discover()`, `open()`, server-side `act()`, `resume()` |
-| `agentTools` and `registerTools()` (WebMCP, `document.modelContext`) | The same exposure path for server capabilities |
-| Change events tagged `source: "agent"`, cancellable | Actors, ownership, handoffs |
-| `data-agent-secret`, `data-agent-hidden`, `data-agent-confirm` | Field-level visibility that persists into history |
-| Per-instance stores | Persistent execution history (the execution store) |
-| — | A manifest and discovery protocol |
-| — | Routing, so the agent can open a UI without navigating to it |
+| UI SDK has                                                                          | Route SDK must add                                           |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `definePrimitive({ name, state, api, slots, agent })`                               | Server capabilities (queries, actions, workflows)            |
+| `createAgent({ allow })` → `snapshot()`, `act({ steps })`, `query()`, `subscribe()` | `discover()`, `open()`, server-side `act()`, `resume()`      |
+| `agentTools` and `registerTools()` (WebMCP, `document.modelContext`)                | The same exposure path for server capabilities               |
+| Change events tagged `source: "agent"`, cancellable                                 | Actors, ownership, handoffs                                  |
+| `data-agent-secret`, `data-agent-hidden`, `data-agent-confirm`                      | Field-level visibility that persists into history            |
+| Per-instance stores                                                                 | Persistent execution history (the execution store)           |
+| —                                                                                   | A manifest and discovery protocol                            |
+| —                                                                                   | Routing, so the agent can open a UI without navigating to it |
 
 **Consequence:** Route SDK is not a parallel UI layer. It is the **server + routing + history** half that UI SDK does not have. On the client it wraps UI SDK's bridge so that an agent sees one object.
 
@@ -34,7 +34,7 @@ UI SDK is a browser-only behavior kernel plus an in-page agent bridge.
 @route-sdk/core       define*, types, policy evaluation, manifest builder, event model (zero runtime deps)
 @route-sdk/server     fetch-standard handler: (Request) => Response — mounts in Next, Nuxt, Hono, SvelteKit, …
 @route-sdk/client     browser bridge: wraps @ui-sdk/*/agent, adds discover/open/act/resume, WebMCP registration
-@route-sdk/vue        surface registration composables (+ react, svelte, solid later)
+@route-sdk/vue        surface registration composables; react, next, svelte, solid and web (custom elements) adapters
 @route-sdk/nuxt       Nuxt module: mounts the server handler in Nitro, auto-imports server/capabilities/,
                       injects the manifest <link>, wires surfaces to the Nuxt router, installs the client bridge
 @route-sdk/store-*    execution store adapters: memory (dev/test), sql (prod)
@@ -48,20 +48,20 @@ UI SDK is a browser-only behavior kernel plus an in-page agent bridge.
 
 The brief lists nine primitives. The design constraint is "small and composable", so the set collapses to the following.
 
-| Keep | Why |
-|---|---|
-| `defineQuery()` | Read. Optional `live: true` replaces `defineResource()`. |
-| `defineAction()` | Mutation. |
-| `defineWorkflow()` | Composes queries, actions and handoffs. Resumable. |
-| `bind()` | Connects a capability to a UI surface. This is a property of the capability, not a separate registry. |
-| `handoff()` | Only callable inside a workflow. |
-| `defineTest()` | Lives in `@route-sdk/test`, not in core. |
+| Keep               | Why                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `defineQuery()`    | Read. Optional `live: true` replaces `defineResource()`.                                              |
+| `defineAction()`   | Mutation.                                                                                             |
+| `defineWorkflow()` | Composes queries, actions and handoffs. Resumable.                                                    |
+| `bind()`           | Connects a capability to a UI surface. This is a property of the capability, not a separate registry. |
+| `handoff()`        | Only callable inside a workflow.                                                                      |
+| `defineTest()`     | Lives in `@route-sdk/test`, not in core.                                                              |
 
-| Drop | Replacement |
-|---|---|
+| Drop                 | Replacement                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `defineCapability()` | A capability is any query, action or workflow. "Capability" is the umbrella word in docs and the manifest, not a function. |
-| `defineResource()` | `defineQuery({ live: true })` |
-| `defineActor()` | Actors are a fixed union: `user`, `agent`, `system`. Custom roles belong to the app's own permission function. |
+| `defineResource()`   | `defineQuery({ live: true })`                                                                                              |
+| `defineActor()`      | Actors are a fixed union: `user`, `agent`, `system`. Custom roles belong to the app's own permission function.             |
 
 ---
 
@@ -119,17 +119,19 @@ Manifest entry, abridged:
 ```json
 {
   "manifest": "route-sdk/1",
-  "capabilities": [{
-    "id": "account.change-password",
-    "kind": "action",
-    "version": 1,
-    "description": "Change the signed-in user's password and revoke other sessions.",
-    "input": { "$ref": "#/schemas/account.change-password.input" },
-    "owner": "user",
-    "secretFields": ["current", "next"],
-    "surfaces": [{ "id": "password-form", "kind": "page", "href": "/settings/security#password" }],
-    "confirm": true
-  }]
+  "capabilities": [
+    {
+      "id": "account.change-password",
+      "kind": "action",
+      "version": 1,
+      "description": "Change the signed-in user's password and revoke other sessions.",
+      "input": { "$ref": "#/schemas/account.change-password.input" },
+      "owner": "user",
+      "secretFields": ["current", "next"],
+      "surfaces": [{ "id": "password-form", "kind": "page", "href": "/settings/security#password" }],
+      "confirm": true
+    }
+  ]
 }
 ```
 
@@ -159,6 +161,7 @@ The brief's argument holds. The user is already authenticated in their browser, 
   - `agent.called`, one per bridge call. It names the method, the target and the outcome, never arguments.
 
   This previews the agent projection of §7 until the execution store exists.
+
 - **Step results report refused changes.** UI SDK reports a canceled change as a successful step with no `changes`. `act({ steps })` adds `ignored`, which lists the `set…` steps whose requested value differs from the value the component holds afterwards. A choice named by its label counts as a match. The result also carries `events`, the route events the steps caused, such as a press that handed off.
 - **Handoff drafts.** When an agent's call is handed off, the runtime keeps its input as a draft. Fields the manifest lists as secret are removed. If the manifest can't be read, nothing is kept. A surface takes the draft once with `useHandoffDraft(capability, apply, { after })` and pre-fills its form after loading current values. A draft is the agent's proposal, so the form validates it like user input. The user still saves.
 
@@ -184,12 +187,12 @@ These are three independent checks, evaluated in a fixed order:
 3. visibility(field | event, audience)       → what each audience may see afterwards  (declarative)
 ```
 
-| permission(user) | owner admits agent | Result of `agent.act()` |
-|---|---|---|
-| no | — | `403 forbidden` |
-| yes | yes (`agent`, `shared`) | executes as agent (grant ∩ user permissions) |
-| yes | no (`user`) | **automatic handoff:** returns `{ status: "handoff", workflowId, surface }` and opens the surface for the human |
-| yes | `system` | `403`. Only server code invokes it. |
+| permission(user) | owner admits agent      | Result of `agent.act()`                                                                                         |
+| ---------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| no               | —                       | `403 forbidden`                                                                                                 |
+| yes              | yes (`agent`, `shared`) | executes as agent (grant ∩ user permissions)                                                                    |
+| yes              | no (`user`)             | **automatic handoff:** returns `{ status: "handoff", workflowId, surface }` and opens the surface for the human |
+| yes              | `system`                | `403`. Only server code invokes it.                                                                             |
 
 Implementation notes (Phase 1):
 
@@ -214,7 +217,7 @@ Decision: core defines the event model and one interface. Two adapters ship.
 
 ```ts
 interface ExecutionStore {
-  append(events: RouteEvent[]): Promise<void>         // secrets already stripped
+  append(events: RouteEvent[]): Promise<void> // secrets already stripped
   read(workflowId: string, audience: Audience): AsyncIterable<RouteEvent> // projection applied
   checkpoint(workflowId: string, state: unknown): Promise<void>
   latest(workflowId: string): Promise<Checkpoint | null>
@@ -230,11 +233,14 @@ Event shape:
 
 ```ts
 type RouteEvent = {
-  id: string; workflowId: string; seq: number; at: string
+  id: string
+  workflowId: string
+  seq: number
+  at: string
   actor: { kind: "user" | "agent" | "system"; id: string }
-  type: string                 // "action.started" | "action.completed" | "handoff.opened" | "handoff.completed" | …
+  type: string // "action.started" | "action.completed" | "handoff.opened" | "handoff.completed" | …
   capability?: string
-  data?: unknown               // per-audience projection applied on read
+  data?: unknown // per-audience projection applied on read
   idempotencyKey?: string
 }
 ```
@@ -342,13 +348,13 @@ The execution store gives the project a sustainable model: the SDK is open sourc
 
 Storage itself is a commodity. The value is in what is costly to operate:
 
-| Hosted value | Why self-hosting is painful |
-|---|---|
-| Realtime fan-out | Long-lived SSE connections, reconnection, multi-tab and multi-device delivery at scale |
-| Inspector with history | Production timelines, replay from checkpoints, team access |
-| Audit and compliance | Retention policies, tamper-evident logs, export, data residency |
-| Grant management | Which agents hold which delegations, revocation, anomaly alerts |
-| Agent identity (later) | A shared registry of known agents across many adopting sites |
+| Hosted value           | Why self-hosting is painful                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| Realtime fan-out       | Long-lived SSE connections, reconnection, multi-tab and multi-device delivery at scale |
+| Inspector with history | Production timelines, replay from checkpoints, team access                             |
+| Audit and compliance   | Retention policies, tamper-evident logs, export, data residency                        |
+| Grant management       | Which agents hold which delegations, revocation, anomaly alerts                        |
+| Agent identity (later) | A shared registry of known agents across many adopting sites                           |
 
 ### Privacy is part of the offer
 

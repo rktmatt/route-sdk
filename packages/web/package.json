@@ -1,0 +1,39 @@
+{
+  "name": "@route-sdk/web",
+  "version": "0.0.0",
+  "description": "Framework-free Route SDK: a <route-surface> custom element and plain helpers, for web components and vanilla pages.",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/client": "workspace:*"
+  },
+  "devDependencies": {
+    "@ui-sdk/core": "0.1.0-beta.16",
+    "@ui-sdk/web": "^0.1.0-beta.17",
+    "happy-dom": "^21.0.4"
+  },
+  "peerDependencies": {
+    "@ui-sdk/web": "^0.1.0-beta.16"
+  },
+  "peerDependenciesMeta": {
+    "@ui-sdk/web": {
+      "optional": true
+    }
+  }
+}

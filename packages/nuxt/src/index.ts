@@ -43,7 +43,9 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     const resolver = createResolver(import.meta.url)
     // Highest priority first: the app, then each layer it extends. A layer can ship capabilities too.
     const serverDirs = [
-      ...new Set(nuxt.options._layers.map((layer) => resolve(layer.config.rootDir, layer.config.serverDir ?? "server"))),
+      ...new Set(
+        nuxt.options._layers.map((layer) => resolve(layer.config.rootDir, layer.config.serverDir ?? "server")),
+      ),
     ]
     const capabilitiesDirs = serverDirs.map((dir) => join(dir, options.capabilitiesDir))
 
@@ -90,7 +92,11 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     // Every page advertises the manifest, so an agent can discover capabilities from wherever it lands.
     nuxt.options.app.head.link ??= []
     // Custom rel value: unhead only types registered ones.
-    nuxt.options.app.head.link.push({ rel: "agent-capabilities" as "alternate", href: MANIFEST_PATH, type: "application/json" })
+    nuxt.options.app.head.link.push({
+      rel: "agent-capabilities" as "alternate",
+      href: MANIFEST_PATH,
+      type: "application/json",
+    })
 
     // Server templates are generated once; restart when capability files are added or removed.
     nuxt.hook("builder:watch", async (event, path) => {

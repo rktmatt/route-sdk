@@ -1,0 +1,26 @@
+{
+  "name": "solid-account",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@route-sdk-examples/account": "workspace:*",
+    "@route-sdk/client": "workspace:*",
+    "@route-sdk/solid": "workspace:*",
+    "@solidjs/web": "^2.0.4",
+    "@ui-sdk/core": "^0.1.0-beta.16",
+    "@ui-sdk/solid": "^0.1.0-beta.16",
+    "solid-js": "^2.0.4"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.3",
+    "@solidjs/babel-plugin": "^2.0.2",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "vite": "^8.3.8"
+  }
+}

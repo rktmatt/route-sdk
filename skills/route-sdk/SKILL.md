@@ -18,7 +18,7 @@ you snapshot the page or click anything. Navigating by clicking is the slow path
 Run this in the page (Orca: `orca eval --page <id> --expression '…' --json`):
 
 ```js
-({
+;({
   manifest: document.querySelector('link[rel="agent-capabilities"]')?.href ?? null,
   bridge: typeof window.routeSdk === "object",
 })
@@ -33,15 +33,15 @@ An accessibility snapshot never shows `<head>`, so you will not see the link the
 ## 2. Find what you need
 
 ```js
-await routeSdk.discover("password")   // filtered to what this user may do, with how a call is handled
+await routeSdk.discover("password") // filtered to what this user may do, with how a call is handled
 ```
 
 Each entry has `id`, `kind` (`query` | `action`), `description`, `input` (JSON Schema),
 `secretFields`, `surfaces` and, for you, `mode`:
 
-| `mode` | Meaning |
-| --- | --- |
-| `execute` | You can do it in one call. No page needed. |
+| `mode`    | Meaning                                                                           |
+| --------- | --------------------------------------------------------------------------------- |
+| `execute` | You can do it in one call. No page needed.                                        |
 | `handoff` | Only the user can finish it. Your call opens the right page and hands it to them. |
 
 `available: false` with a `reason` means this user can't do it at all. Say so; don't look for another way.
@@ -49,7 +49,7 @@ Each entry has `id`, `kind` (`query` | `action`), `description`, `input` (JSON S
 ## 3. Do it
 
 ```js
-await routeSdk.query({ capability: "account.profile" })                         // read data, no page load
+await routeSdk.query({ capability: "account.profile" }) // read data, no page load
 await routeSdk.act({ capability: "account.update-profile", input: { name: "Ada" } })
 ```
 
@@ -64,10 +64,12 @@ pre-fills its form with your non-secret values, so the user only checks them and
 ## 4. Continue on an opened surface with UI SDK steps
 
 ```js
-await routeSdk.act({ steps: [
-  { ref: "Security alerts", action: "setChecked", args: [false] },
-  { ref: "Activity digest", action: "setValue", args: ["Daily"] },
-] })
+await routeSdk.act({
+  steps: [
+    { ref: "Security alerts", action: "setChecked", args: [false] },
+    { ref: "Activity digest", action: "setValue", args: ["Daily"] },
+  ],
+})
 ```
 
 Refs are labels or `cN` refs from `opened.components` / `routeSdk.snapshot()`. Check the result:

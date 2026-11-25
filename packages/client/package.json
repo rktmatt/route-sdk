@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "description": "Browser bridge: discover, open, act and resume, on top of UI SDK's agent.",
   "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -12,9 +15,6 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
@@ -23,11 +23,11 @@
   "dependencies": {
     "@route-sdk/core": "workspace:*"
   },
-  "peerDependencies": {
-    "@ui-sdk/core": "^0.1.0-beta.16"
-  },
   "devDependencies": {
     "@ui-sdk/core": "^0.1.0-beta.16",
     "happy-dom": "^21.0.4"
+  },
+  "peerDependencies": {
+    "@ui-sdk/core": "^0.1.0-beta.16"
   }
 }
