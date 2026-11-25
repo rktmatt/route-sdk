@@ -15,5 +15,6 @@ export default defineNuxtConfig({
   css: [here("./app/assets/handoff.css")],
   routeSdk: {
     exposeOnWindow: true,
+    webmcp: true,
   },
 })

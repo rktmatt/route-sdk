@@ -25,6 +25,11 @@ export interface ModuleOptions {
   allowedOrigins: string[]
   /** Expose the bridge on `window.routeSdk`. */
   exposeOnWindow: boolean
+  /**
+   * Register capabilities and UI SDK's tools with the browser's agent through WebMCP.
+   * Only a boolean: functions can't go through runtime config. For a custom `allow`, use `@route-sdk/vue` directly.
+   */
+  webmcp: boolean
 }
 
 const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
@@ -38,6 +43,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     basePath: DEFAULT_BASE_PATH,
     allowedOrigins: [],
     exposeOnWindow: false,
+    webmcp: false,
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
@@ -105,7 +111,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       if (capabilitiesDirs.some((dir) => file.startsWith(dir + sep))) await nuxt.callHook("restart")
     })
 
-    nuxt.options.runtimeConfig.public.routeSdk = { exposeOnWindow: options.exposeOnWindow }
+    nuxt.options.runtimeConfig.public.routeSdk = { exposeOnWindow: options.exposeOnWindow, webmcp: options.webmcp }
     addPlugin(resolver.resolve("./runtime/plugin"))
     addImports([
       { name: "useSurface", from: "@route-sdk/vue" },
