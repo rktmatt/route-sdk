@@ -89,10 +89,15 @@ export interface RouteAgent {
     capability: string
     input?: unknown
     idempotencyKey?: string
-    open?: boolean
+    /**
+     * Open the surface on handoff. `"deferred"` returns the handoff first and opens on the next task,
+     * for callers that a full page load would kill.
+     */
+    open?: boolean | "deferred"
+    signal?: AbortSignal
   }): Promise<CapabilityActResult>
   query(input: { text?: string; within?: string; kind?: string }): Promise<UiQueryResult>
-  query(input: { capability: string; input?: unknown }): Promise<ActResponse>
+  query(input: { capability: string; input?: unknown; signal?: AbortSignal }): Promise<ActResponse>
   /** UI SDK value changes on the page. */
   subscribe: UiAgent["subscribe"]
   /** Capability lifecycle events on the page. */
@@ -107,7 +112,7 @@ export interface RouteRuntime {
     kind: "action" | "query",
     capability: string,
     input: unknown,
-    options: { actor: ActorKind; idempotencyKey?: string },
+    options: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse>
   registerSurface(id: string, openers: SurfaceOpeners): () => void
   /**
@@ -149,7 +154,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     kind: "action" | "query",
     capability: string,
     input: unknown,
-    { actor, idempotencyKey }: { actor: ActorKind; idempotencyKey?: string },
+    { actor, idempotencyKey, signal }: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse> {
     let body: ActResponse
     try {
@@ -158,13 +163,16 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         credentials: "same-origin",
         headers: { "content-type": "application/json", [ACTOR_HEADER]: actor },
         body: JSON.stringify({ capability, input, idempotencyKey }),
+        ...(signal ? { signal } : {}),
       })
       body = (await readJson<ActResponse>(response)) ?? {
         status: "error",
         error: { code: "bad_response", message: `Unexpected response (HTTP ${response.status}).` },
       }
     } catch {
-      body = { status: "error", error: { code: "network_error", message: "The request did not reach the server." } }
+      body = signal?.aborted
+        ? { status: "error", error: { code: "aborted", message: "The call was cancelled." } }
+        : { status: "error", error: { code: "network_error", message: "The request did not reach the server." } }
     }
 
     if (kind === "action") {
@@ -262,15 +270,25 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     capability: string
     input?: unknown
     idempotencyKey?: string
-    open?: boolean
+    open?: boolean | "deferred"
+    signal?: AbortSignal
   }): Promise<CapabilityActResult> {
     const result = await call("action", input.capability, input.input ?? {}, {
       actor: "agent",
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
     })
     if (result.status !== "handoff") return result
     await storeDraft(input.capability, input.input)
     if (input.open === false) return result
+    if (input.open === "deferred") {
+      setTimeout(() => {
+        open(input.capability, result.surfaces)
+          .then((opened) => emit({ type: "handoff.opened", capability: input.capability, surface: opened.surface.id }))
+          .catch(() => {})
+      }, 0)
+      return result
+    }
 
     const opened = await open(input.capability, result.surfaces)
     emit({ type: "handoff.opened", capability: input.capability, surface: opened.surface.id })
@@ -387,7 +405,15 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       return components
     },
     act: ((
-      input: { steps: AgentStep[] } | { capability: string; input?: unknown; idempotencyKey?: string; open?: boolean },
+      input:
+        | { steps: AgentStep[] }
+        | {
+            capability: string
+            input?: unknown
+            idempotencyKey?: string
+            open?: boolean | "deferred"
+            signal?: AbortSignal
+          },
     ) =>
       "steps" in input
         ? traced(
@@ -404,12 +430,20 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
                     : "ok",
           )
         : traced("act", input.capability, () => actOnCapability(input), responseOutcome)) as RouteAgent["act"],
-    query: ((input: { capability: string; input?: unknown } | { text?: string; within?: string; kind?: string }) =>
+    query: ((
+      input:
+        | { capability: string; input?: unknown; signal?: AbortSignal }
+        | { text?: string; within?: string; kind?: string },
+    ) =>
       "capability" in input
         ? traced(
             "query",
             input.capability,
-            () => call("query", input.capability, input.input ?? {}, { actor: "agent" }),
+            () =>
+              call("query", input.capability, input.input ?? {}, {
+                actor: "agent",
+                ...(input.signal ? { signal: input.signal } : {}),
+              }),
             responseOutcome,
           )
         : traced(

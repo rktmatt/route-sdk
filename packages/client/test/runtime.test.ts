@@ -117,6 +117,55 @@ describe("agent.act on a capability", () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
+  it("passes the abort signal to fetch", async () => {
+    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: null }) })
+    const { agent } = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const signal = new AbortController().signal
+
+    await agent.act({ capability: "cart.add-item", signal })
+
+    expect(fetch.mock.calls[0]![1]!.signal).toBe(signal)
+  })
+
+  it("reports an aborted call as aborted", async () => {
+    const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError")
+      return Response.json({ status: "ok", output: null })
+    })
+    const { agent } = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const controller = new AbortController()
+    controller.abort()
+
+    const result = await agent.query({ capability: "account.profile", signal: controller.signal })
+
+    expect(result.status === "error" && result.error.code).toBe("aborted")
+  })
+
+  it("returns a deferred handoff before opening its surface", async () => {
+    const navigate = vi.fn(() => {
+      const root = document.createElement("section")
+      root.dataset.surface = "password-form"
+      document.body.append(root)
+    })
+    const fetch = fakeFetch({
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: "account.change-password",
+        surfaces,
+      }),
+    })
+    const { agent } = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => []) })
+
+    const result = await agent.act({ capability: "account.change-password", open: "deferred" })
+
+    expect(result.status).toBe("handoff")
+    expect(result.opened).toBeUndefined()
+    expect(navigate).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(navigate).toHaveBeenCalledWith("/settings/security")
+  })
+
   it("fails clearly when a surface never mounts", async () => {
     const fetch = fakeFetch({ "/.well-known/agent-capabilities.json": () => manifest })
     const { agent } = createRouteRuntime({ fetch, navigate: () => {}, ui: fakeUi(() => []), openTimeoutMs: 20 })
