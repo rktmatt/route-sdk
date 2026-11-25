@@ -258,9 +258,11 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (!surface)
       throw new Error(`No surface of "${capabilityId}" can be opened here: register an opener or give it an href.`)
 
+    // On-page only: a surface opened again brings back its components under the refs they had when it closed.
     const before = new Set(
       ui()
         .snapshot()
+        .filter((c) => !c.offPage)
         .map((c) => c.ref),
     )
     const alreadyShown = document.querySelector(surfaceSelector(surface.id)) !== null

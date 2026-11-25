@@ -228,6 +228,22 @@ describe("agent.act on a capability", () => {
 
       expect(opened.components).toEqual([inModal])
     })
+
+    it("returns a reopened modal's components, which keep their refs", async () => {
+      const inModal: AgentComponent = { ref: "c2", component: "input", label: "New password", actions: ["setValue"] }
+      let page: AgentComponent[] = [{ ...inModal, offPage: true }]
+      const runtime = createRouteRuntime({ fetch: withModal(), ui: fakeUi(() => page) })
+      runtime.registerSurface("password-form", {
+        modal: () => {
+          page = [inModal]
+          mountSurface(0)
+        },
+      })
+
+      const opened = await runtime.agent.open("account.change-password")
+
+      expect(opened.components).toEqual([inModal])
+    })
   })
 
   it("fails clearly when a surface never mounts", async () => {
