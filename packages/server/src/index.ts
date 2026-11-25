@@ -16,8 +16,13 @@ import {
   type StandardSchemaV1,
 } from "@route-sdk/core"
 
+import { createMemoryEventBus, type EventBus } from "./events.ts"
+import { sseStream } from "./sse.ts"
+
 export { ACTOR_HEADER, DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
+export { createMemoryEventBus, type EventBus, type ServerEvent } from "./events.ts"
+export { sseStream, type SseOptions, type SseSink } from "./sse.ts"
 
 export interface ResolvedContext<Context = unknown> {
   principal: Omit<Principal, "actor">
@@ -36,6 +41,10 @@ export interface RouteHandlerOptions<Context = unknown> {
   idempotency?: false | { ttlMs?: number; maxEntries?: number }
   /** Called with unexpected handler errors. The caller only sees `internal_error`. */
   onError?: (error: unknown, capability: Capability) => void
+  /** Carries `action.completed` to live queries. Defaults to an in-process bus. */
+  events?: EventBus
+  /** Heartbeat interval of live streams. Defaults to 15 s. */
+  liveHeartbeatMs?: number
 }
 
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
@@ -107,6 +116,7 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  * - GET  {base}/capabilities?q=                 session-aware discovery
  * - POST {base}/act                             run an action
  * - POST {base}/query                           run a query
+ * - GET  {base}/live/{capability}?input=         stream a live query (SSE)
  */
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
@@ -124,6 +134,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           options.idempotency?.ttlMs ?? 24 * 60 * 60 * 1000,
           options.idempotency?.maxEntries ?? 10_000,
         )
+
+  const events = options.events ?? createMemoryEventBus()
 
   const resolveContext = async (request: Request): Promise<ResolvedContext<Context>> =>
     options.context
@@ -163,6 +175,133 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     return json({ capabilities: entries })
   }
 
+  /** Authorize, validate and run one call. Never throws. */
+  async function evaluate(
+    capability: Capability,
+    principal: Principal,
+    ctx: Context,
+    input: unknown,
+  ): Promise<[number, ActResponse]> {
+    const decision = await authorize(capability, principal)
+    if (decision.type === "forbidden") {
+      return [403, { status: "error", error: { code: "forbidden", message: `Not allowed (${decision.reason}).` } }]
+    }
+    if (decision.type === "handoff") {
+      // Nothing runs: a human must perform this through one of its surfaces.
+      return [
+        202,
+        {
+          status: "handoff",
+          reason: decision.reason,
+          capability: capability.id,
+          surfaces: capability.surfaces ?? [],
+        },
+      ]
+    }
+
+    const result = await capability.input["~standard"].validate(input ?? {})
+    if (result.issues) {
+      return [
+        422,
+        {
+          status: "error",
+          error: {
+            code: "invalid_input",
+            message: "Input failed validation.",
+            issues: normalizeIssues(result.issues),
+          },
+        },
+      ]
+    }
+
+    try {
+      const output = await capability.handler(result.value, { principal, ctx })
+      return [200, { status: "ok", output: output ?? null }]
+    } catch (error) {
+      if (error instanceof RouteError) {
+        return [error.status, { status: "error", error: { code: error.code, message: error.message } }]
+      }
+      options.onError?.(error, capability)
+      return [500, { status: "error", error: { code: "internal_error", message: "The capability failed." } }]
+    }
+  }
+
+  async function live(request: Request, url: URL, id: string): Promise<Response> {
+    if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
+    const actor = readActor(request)
+    if (!actor) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
+    const capability = byId.get(id)
+    if (!capability || capability.kind !== "query" || capability.owner === "system") {
+      return fail(404, "unknown_capability", `No query named "${id}".`)
+    }
+    if (!capability.live) return fail(400, "not_live", `"${id}" is not a live query.`)
+
+    let input: unknown = {}
+    const param = url.searchParams.get("input")
+    if (param) {
+      try {
+        input = JSON.parse(param)
+      } catch {
+        return fail(400, "invalid_json", "The input parameter is not valid JSON.")
+      }
+    }
+
+    // Resolved again on every run: the request's session may have ended since the stream opened.
+    const evaluateNow = async (): Promise<[number, ActResponse]> => {
+      const { principal: base, ctx } = await resolveContext(request)
+      return evaluate(capability, { ...base, actor }, ctx, input)
+    }
+
+    const [status, first] = await evaluateNow()
+    if (first.status !== "ok") return json(first, status)
+
+    const invalidators = new Set(capability.invalidatedBy ?? [])
+    return sseStream(
+      (sink) => {
+        sink.send("result", first)
+        let running = false
+        let dirty = false
+        const rerun = async () => {
+          if (running) {
+            dirty = true
+            return
+          }
+          running = true
+          try {
+            do {
+              dirty = false
+              let code: number
+              let response: ActResponse
+              try {
+                ;[code, response] = await evaluateNow()
+              } catch (error) {
+                options.onError?.(error, capability)
+                ;[code, response] = [
+                  500,
+                  { status: "error", error: { code: "internal_error", message: "The capability failed." } },
+                ]
+              }
+              if (sink.signal.aborted) return
+              if (response.status === "ok") {
+                sink.send("result", response)
+              } else {
+                sink.send("error", response)
+                // Lost the right to read it, or must now hand off: this stream is over.
+                if (code === 403 || code === 202) return sink.close()
+              }
+            } while (dirty)
+          } finally {
+            running = false
+          }
+        }
+        return events.subscribe((event) => {
+          if (event.type === "action.completed" && invalidators.has(event.capability)) void rerun()
+        })
+      },
+      { ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}), signal: request.signal },
+    )
+  }
+
   async function run(request: Request, url: URL, kind: Capability["kind"]): Promise<Response> {
     if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -189,48 +328,15 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const principal: Principal = { ...base, actor }
 
     const execute = async (): Promise<[number, ActResponse]> => {
-      const decision = await authorize(capability, principal)
-      if (decision.type === "forbidden") {
-        return [403, { status: "error", error: { code: "forbidden", message: `Not allowed (${decision.reason}).` } }]
+      const result = await evaluate(capability, principal, ctx, body.input)
+      if (result[1].status === "ok" && kind === "action") {
+        events.publish({
+          type: "action.completed",
+          capability: capability.id,
+          ...(principal.userId ? { userId: principal.userId } : {}),
+        })
       }
-      if (decision.type === "handoff") {
-        // Nothing runs: a human must perform this through one of its surfaces.
-        return [
-          202,
-          {
-            status: "handoff",
-            reason: decision.reason,
-            capability: capability.id,
-            surfaces: capability.surfaces ?? [],
-          },
-        ]
-      }
-
-      const result = await capability.input["~standard"].validate(body.input ?? {})
-      if (result.issues) {
-        return [
-          422,
-          {
-            status: "error",
-            error: {
-              code: "invalid_input",
-              message: "Input failed validation.",
-              issues: normalizeIssues(result.issues),
-            },
-          },
-        ]
-      }
-
-      try {
-        const output = await capability.handler(result.value, { principal, ctx })
-        return [200, { status: "ok", output: output ?? null }]
-      } catch (error) {
-        if (error instanceof RouteError) {
-          return [error.status, { status: "error", error: { code: error.code, message: error.message } }]
-        }
-        options.onError?.(error, capability)
-        return [500, { status: "error", error: { code: "internal_error", message: "The capability failed." } }]
-      }
+      return result
     }
 
     const key = body.idempotencyKey
@@ -274,6 +380,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return request.method === "POST"
         ? run(request, url, route === "/act" ? "action" : "query")
         : fail(405, "method_not_allowed", "Use POST.")
+    }
+    if (route.startsWith("/live/")) {
+      return request.method === "GET"
+        ? live(request, url, decodeURIComponent(route.slice("/live/".length)))
+        : fail(405, "method_not_allowed", "Use GET.")
     }
     return fail(404, "not_found", "Unknown Route SDK endpoint.")
   }) as RouteHandler
