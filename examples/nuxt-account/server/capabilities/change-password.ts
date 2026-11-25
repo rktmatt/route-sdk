@@ -8,7 +8,10 @@ export default defineAction({
   fields: { current: { secret: true }, next: { secret: true } },
   owner: "user",
   permission: ({ principal }) => principal.authenticated,
-  surfaces: [{ id: "password-form", kind: "page", href: "/settings/security#password" }],
+  surfaces: [
+    { id: "password-form", kind: "page", href: "/settings/security#password" },
+    { id: "password-form", kind: "modal" },
+  ],
   handler: async () => {
     // Demo app: replace with a real auth service.
     return { sessionsRevoked: 0 }

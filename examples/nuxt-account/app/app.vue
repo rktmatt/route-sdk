@@ -13,6 +13,9 @@ onMounted(() => start(agent, { dev }))
       <DevAgentDevBanner />
     </ClientOnly>
     <NuxtPage />
+    <ClientOnly>
+      <SurfaceModals />
+    </ClientOnly>
     <ClientOnly v-if="dev">
       <DevAgentActivityCard />
     </ClientOnly>

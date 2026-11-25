@@ -15,7 +15,10 @@ export default defineAction({
   owner: "shared",
   confirm: true,
   permission: ({ principal }) => principal.authenticated,
-  surfaces: [{ id: "notifications-form", kind: "page", href: "/settings/notifications" }],
+  surfaces: [
+    { id: "notifications-form", kind: "page", href: "/settings/notifications" },
+    { id: "notifications-form", kind: "modal" },
+  ],
   handler: (input, { ctx }: HandlerContext<DemoContext>) => {
     ctx.account.notifications = input
     return { ...ctx.account.notifications }
