@@ -31,6 +31,7 @@
   "dependencies": {
     "@nuxt/kit": "^4.7.0",
     "@route-sdk/client": "workspace:*",
+    "@route-sdk/core": "workspace:*",
     "@route-sdk/server": "workspace:*",
     "@route-sdk/vue": "workspace:*",
     "h3": "^1.15.0"

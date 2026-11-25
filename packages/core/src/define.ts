@@ -103,6 +103,8 @@ export interface Action<
   version: number
 }
 
+// `any` is needed here: `unknown` would make handler parameters contravariant and reject every concrete capability.
+// oxlint-disable-next-line typescript/no-explicit-any -- variance escape hatch, see comment above
 export type Capability = Query<any, any, any> | Action<any, any, any>
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/

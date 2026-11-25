@@ -1,0 +1,183 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "vitest", "vue"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": ["**/dist/**", "**/.nuxt/**", "**/.output/**", "**/coverage/**"],
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description",
+        "ts-ignore": true,
+        "ts-nocheck": true,
+        "minimumDescriptionLength": 10
+      }
+    ],
+    "unicorn/no-abusive-eslint-disable": "error",
+    "import/no-cycle": "error",
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
+    "typescript/no-unsafe-type-assertion": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "eslint/no-underscore-dangle": "off",
+    "vitest/valid-expect": [
+      "error",
+      {
+        "maxArgs": 2
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(@route-sdk/|vue$|nuxt|@nuxt/|h3$|@ui-sdk/|node:)",
+                "message": "@route-sdk/core is framework- and runtime-agnostic. It may only depend on @standard-schema/spec. Move this code to the package that owns the dependency (server, client, vue or nuxt)."
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "Do not reach outside the package with relative imports. Import other packages by their published name (e.g. @route-sdk/core)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/server/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@route-sdk/(client|vue|nuxt)",
+                "message": "@route-sdk/server is a Fetch-standard HTTP handler and must not depend on browser or framework packages. Only @route-sdk/core is allowed."
+              },
+              {
+                "regex": "^(vue$|nuxt|@nuxt/|h3$|@ui-sdk/)",
+                "message": "@route-sdk/server must stay framework-agnostic (Fetch Request/Response only). Framework adapters belong in @route-sdk/nuxt."
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "Do not reach outside the package with relative imports. Import other packages by their published name (e.g. @route-sdk/core)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/client/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@route-sdk/(server|vue|nuxt)",
+                "message": "@route-sdk/client is the browser bridge and may only depend on @route-sdk/core. Shared protocol types belong in @route-sdk/core."
+              },
+              {
+                "regex": "^(vue$|nuxt|@nuxt/|h3$|@ui-sdk/vue|node:)",
+                "message": "@route-sdk/client is framework-agnostic browser code. Use @ui-sdk/core here; Vue bindings belong in @route-sdk/vue."
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "Do not reach outside the package with relative imports. Import other packages by their published name (e.g. @route-sdk/core)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/vue/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@route-sdk/(server|nuxt)",
+                "message": "@route-sdk/vue holds Vue composables only. Server code belongs in @route-sdk/server, Nuxt integration in @route-sdk/nuxt."
+              },
+              {
+                "regex": "^(nuxt|@nuxt/|#app|#imports|h3$|node:)",
+                "message": "@route-sdk/vue must work in any Vue app, not only Nuxt. Move Nuxt-specific code to @route-sdk/nuxt."
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "Do not reach outside the package with relative imports. Import other packages by their published name (e.g. @route-sdk/client)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/nuxt/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^\\.\\./\\.\\./\\.\\./",
+                "message": "Do not reach outside the package with relative imports. Import other packages by their published name (e.g. @route-sdk/server)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["examples/**", "apps/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^|/)packages/|^@route-sdk/[^/]+/(src|dist)",
+                "message": "Examples and apps must use the public package entry points (e.g. @route-sdk/vue), exactly like an external user would. If something is missing, export it from the package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/test/**", "**/*.test.ts"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off",
+        "eslint/no-console": "off",
+        "typescript/no-base-to-string": "off",
+        "typescript/no-unnecessary-type-assertion": "off"
+      }
+    }
+  ]
+}

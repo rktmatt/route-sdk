@@ -43,8 +43,12 @@ export type RouteHandler = ((request: Request) => Promise<Response | undefined>)
   matches(pathname: string): boolean
 }
 
-const json = (body: unknown, status = 200, headers?: HeadersInit): Response =>
-  Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } })
+const json = (body: unknown, status = 200, headers?: HeadersInit): Response => {
+  // `HeadersInit` may be a tuple array or a `Headers` instance, which object spread would mangle.
+  const merged = new Headers(headers)
+  if (!merged.has("cache-control")) merged.set("cache-control", "no-store")
+  return Response.json(body, { status, headers: merged })
+}
 
 const fail = (status: number, code: string, message: string, extra?: object): Response =>
   json({ status: "error", error: { code, message, ...extra } } satisfies ActResponse, status)
@@ -69,9 +73,12 @@ class IdempotencyCache {
     const response = fn()
     this.entries.set(key, { capability, expires: now + this.ttlMs, response })
     // Never cache server errors, so the caller can retry with the same key.
-    response.then(([status]) => {
-      if (status >= 500) this.entries.delete(key)
-    })
+    void response.then(
+      ([status]) => {
+        if (status >= 500) this.entries.delete(key)
+      },
+      () => this.entries.delete(key),
+    )
     while (this.entries.size > this.maxEntries) {
       const oldest = this.entries.keys().next().value
       if (oldest === undefined) break

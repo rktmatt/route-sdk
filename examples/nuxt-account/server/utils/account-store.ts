@@ -41,6 +41,7 @@ export function accountFor(session: string | undefined): Account {
     account = fresh()
   }
   accounts.set(session, account)
-  if (accounts.size > MAX_ACCOUNTS) accounts.delete(accounts.keys().next().value!)
+  const oldest = accounts.keys().next()
+  if (accounts.size > MAX_ACCOUNTS && !oldest.done) accounts.delete(oldest.value)
   return account
 }

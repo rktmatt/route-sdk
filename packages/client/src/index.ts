@@ -17,8 +17,8 @@ export type UiAgent = ReturnType<typeof createAgent>
 type UiActResult = Awaited<ReturnType<UiAgent["act"]>>
 type UiQueryResult = Awaited<ReturnType<UiAgent["query"]>>
 
-/** Client-side opener for a surface. Resolves once the surface is mounted. */
-export type SurfaceOpener = () => unknown | Promise<unknown>
+/** Client-side opener for a surface. May return a promise that resolves once the surface is mounted. */
+export type SurfaceOpener = () => unknown
 
 export interface SurfaceOpeners {
   modal?: SurfaceOpener
@@ -29,7 +29,7 @@ export interface RouteRuntimeOptions {
   /** Same-origin base path of the server handler. Defaults to `/_route`. */
   basePath?: string
   /** Navigation for page surfaces. Defaults to a full page load. */
-  navigate?: (href: string) => unknown | Promise<unknown>
+  navigate?: (href: string) => unknown
   /** Expose the agent bridge on `window.routeSdk`. Off by default. */
   exposeOnWindow?: boolean
   /** An existing UI SDK bridge. Created with `allow` when omitted. */
@@ -244,7 +244,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
     if (!alreadyShown) {
       const opener = withOpener && withOpener.kind !== "page" ? surfaces.get(surface.id)?.[withOpener.kind] : undefined
-      await (opener ? opener() : navigate(surface.href!))
+      if (opener) await opener()
+      else if (surface.href) await navigate(surface.href)
+      else throw new Error(`Surface "${surface.id}" has neither a registered opener nor an href.`)
       await waitForSurface(surface.id)
       await nextFrame()
     }
