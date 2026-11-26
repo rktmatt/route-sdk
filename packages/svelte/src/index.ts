@@ -1,6 +1,7 @@
 import {
   actorFromSource,
   createRouteRuntime,
+  followLive,
   type ActResponse,
   type RouteAgent,
   type RouteEvent,
@@ -46,37 +47,87 @@ export interface UseCapability {
   readonly result: ActResponse | null
 }
 
+export interface UseCapabilityOptions {
+  /**
+   * For a live query: keep `result` current with each push while the component reads it. Pass `input` as a
+   * getter (`() => ({ field })`) and the subscription restarts when the value it returns changes.
+   */
+  live?: boolean
+  /** The live query's input, or a getter for it. */
+  input?: unknown
+}
+
 /**
  * Call a capability from the app's own UI.
  * Pass the UI SDK change `source`: a press made by an agent runs as the agent,
  * so a user-owned capability hands off instead of running.
  */
-export function useCapability(id: string, kind: "action" | "query" = "action"): UseCapability {
+export function useCapability(
+  id: string,
+  kind: "action" | "query" = "action",
+  options: UseCapabilityOptions = {},
+): UseCapability {
+  if (options.live && kind !== "query") throw new TypeError(`useCapability("${id}"): only queries can be live.`)
   const runtime = getRouteRuntime()
   let inFlight = 0
   let result: ActResponse | null = null
   let update: (() => void) | undefined
+
+  // Live: the subscription runs while something reads `pending` or `result` in an effect (a template, `$derived`),
+  // so it starts in the browser only and stops when the component goes away.
+  let live: { key: string; stop: () => void; pending: boolean } | undefined
+  const follow = () => {
+    if (!options.live) return
+    // Read where the caller reads `result`: a getter input is tracked by that same effect.
+    const value: unknown = typeof options.input === "function" ? (options.input as () => unknown)() : options.input
+    const inputKey = JSON.stringify(value ?? {})
+    if (live?.key === inputKey) return
+    live?.stop()
+    const current = { key: inputKey, stop: () => {}, pending: true }
+    live = current
+    current.stop = followLive(
+      runtime.live(id, JSON.parse(inputKey), { actor: "user" }),
+      (response) => {
+        result = response
+        current.pending = false
+        update?.()
+      },
+      () => {
+        current.pending = false
+        update?.()
+      },
+    )
+  }
   const subscribe = createSubscriber((notify) => {
     update = notify
-    return () => (update = undefined)
+    follow()
+    return () => {
+      update = undefined
+      live?.stop()
+      live = undefined
+    }
   })
+  const read = () => {
+    subscribe()
+    if (update) follow()
+  }
 
   return {
     get pending() {
-      subscribe()
-      return inFlight > 0
+      read()
+      return inFlight > 0 || Boolean(live?.pending)
     },
     get result() {
-      subscribe()
+      read()
       return result
     },
-    async run(input, options = {}) {
+    async run(input, call = {}) {
       inFlight++
       update?.()
       try {
         result = await runtime.call(kind, id, input, {
-          actor: actorFromSource(options.source),
-          ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+          actor: actorFromSource(call.source),
+          ...(call.idempotencyKey ? { idempotencyKey: call.idempotencyKey } : {}),
         })
         return result
       } finally {
