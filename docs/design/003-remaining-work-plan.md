@@ -157,7 +157,9 @@ One sub-step each, smallest first:
 ### Step 14 — Integrations
 
 1. TanStack Query and SWR helper (~20 lines): invalidate query keys on `action.completed`. **Done:** `invalidateOnAction` and `routeQueryKey` in `@route-sdk/client`.
-2. Optional MCP adapter, for out-of-page agents that hold a delegation grant.
+2. Optional MCP adapter, for out-of-page agents that hold a delegation grant. **Done:** `@route-sdk/mcp` and user-bound grants ([011](./011-mcp-adapter.md)).
+
+Status, 2026-11-26: done, on `feat/data-helpers`.
 
 ---
 

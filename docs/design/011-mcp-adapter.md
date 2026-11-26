@@ -1,6 +1,6 @@
 # 011 — MCP adapter
 
-Status: in progress · Date: 2026-11-26 · Plan: [003 Step 14](./003-remaining-work-plan.md#step-14--integrations)
+Status: done · Date: 2026-11-26 · Plan: [003 Step 14](./003-remaining-work-plan.md#step-14--integrations)
 
 001 §5 says an out-of-page agent reaches capabilities over same-origin HTTP with a delegation grant. 008 bound grants to the browser session, which an out-of-page agent doesn't have. This step adds an MCP server for such agents (Claude Desktop, Claude Code, Cursor) and the grant binding they need.
 

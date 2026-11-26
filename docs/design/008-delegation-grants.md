@@ -103,5 +103,5 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
 
 ## Not in this step
 
-- Grants for agents outside the page, which have no cookie. The session binding suits in-page agents only. The MCP adapter in Step 14 will add another binding.
+- Grants for agents outside the page, which have no cookie. The session binding suits in-page agents only. Step 14 added user-bound grants for the MCP adapter: see [011](./011-mcp-adapter.md).
 - Anomaly alerts and an admin view of every user's grants. Those are hosted-control-plane work (001 §14).

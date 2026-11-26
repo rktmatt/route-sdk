@@ -31,6 +31,8 @@ Run this in the page (Orca: `orca eval --page <id> --expression '…' --json`):
 
 If your own browser lists the site's WebMCP tools (named by capability id, plus `route_open`), you may call them directly. They behave like `routeSdk.act` and `routeSdk.query`.
 
+Outside a browser, a site may offer an MCP server (`@route-sdk/mcp`) instead. It needs a grant the person creates in the app and gives you as a bearer token: never ask for their password. Its tools are the same capabilities. A handoff returns a `url` to give the person, and `route_resume({ workflowId })` tells you when they have finished.
+
 An accessibility snapshot never shows `<head>`, so you will not see the link there. Run the check.
 
 ## 2. Find what you need
