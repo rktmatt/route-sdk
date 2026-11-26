@@ -340,7 +340,7 @@ The execution store gives the project a sustainable model: the SDK is open sourc
 ### Self-hosting is first-class
 
 - `store-memory` and `store-sql` are tested to the same standard as any hosted backend, against one shared conformance suite (`@route-sdk/store-conformance`), which any third-party adapter can also run.
-- The execution inspector runs locally against any store. A hosted version may add retention, teams, alerting and cross-environment search, but it is not required to debug a workflow.
+- The execution inspector runs locally against any store. A hosted version may add retention, teams, alerting and cross-environment search, but it is not required to debug a workflow. Implemented as `@route-sdk/inspector` (009).
 
 ### What a hosted service would sell
 
