@@ -14,6 +14,7 @@
         "server/capabilities/**/*.ts",
         "server/route-context.ts",
         "server/route-store.ts",
+        "server/route-grants.ts",
         "server/utils/**/*.ts",
         "app/composables/**/*.ts",
       ],

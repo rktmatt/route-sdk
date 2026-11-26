@@ -3,6 +3,7 @@ import { defineEventHandler, sendWebResponse, toWebRequest, type EventHandler } 
 import { capabilities } from "#route-sdk/capabilities"
 import context from "#route-sdk/context"
 import options from "#route-sdk/options"
+import grants from "#route-sdk/grants"
 import store from "#route-sdk/store"
 
 const routeHandler = createRouteHandler({
@@ -10,6 +11,8 @@ const routeHandler = createRouteHandler({
   capabilities,
   ...(context ? { context } : {}),
   ...(store ? { store } : {}),
+  // A bare GrantStore, or the full grant options.
+  ...(grants ? { grants: "grantContract" in grants ? { store: grants } : grants } : {}),
 })
 
 const handler: EventHandler = defineEventHandler(async (event) => {

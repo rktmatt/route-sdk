@@ -65,6 +65,12 @@ function onRouteEvent(event: RouteEvent): void {
       return
     case "action.failed":
       add({ kind: "failed", text: `${event.capability} failed`, detail: `${event.code} · by ${event.actor}` })
+      return
+    case "grant.approved":
+      add({ kind: "done", text: `you approved ${event.grant.agent.name}`, detail: event.grant.scopes.join(", ") })
+      return
+    case "grant.denied":
+      add({ kind: "failed", text: "you refused the agent", detail: event.scopes.join(", ") })
   }
 }
 

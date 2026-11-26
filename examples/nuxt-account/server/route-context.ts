@@ -12,7 +12,12 @@ export default function resolveContext(request: Request): ResolvedContext<DemoCo
     .map((part) => part.trim().split("="))
     .find(([name]) => name === SESSION_COOKIE)?.[1]
   return {
-    principal: { authenticated: true, userId: session ? `demo-${session.slice(0, 8)}` : "demo-anonymous" },
+    principal: {
+      authenticated: true,
+      userId: session ? `demo-${session.slice(0, 8)}` : "demo-anonymous",
+      // Delegation grants are bound to it: a new session ends them.
+      ...(session ? { sessionId: session } : {}),
+    },
     ctx: { account: accountFor(session) },
   }
 }
