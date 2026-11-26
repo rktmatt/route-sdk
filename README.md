@@ -17,6 +17,7 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 | `@route-sdk/nuxt`              | Nuxt module wiring server, client and router                       |
 | `@route-sdk/react`             | `<RouteSdkProvider>` and the same hooks for React 19               |
 | `@route-sdk/next`              | App Router route handlers / `proxy.ts`, router-wired provider      |
+| `@route-sdk/hono`              | Hono middleware: the server handler, with Hono's context           |
 | `@route-sdk/svelte`            | Svelte 5 helpers, and a SvelteKit `handle` (`/kit`)                |
 | `@route-sdk/solid`             | `<RouteSdkProvider>` and primitives for Solid 2                    |
 | `@route-sdk/web`               | `<route-surface>` custom element and plain functions, no framework |

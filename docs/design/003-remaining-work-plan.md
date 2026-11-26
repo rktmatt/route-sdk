@@ -147,7 +147,7 @@ Status, 2026-11-26: done on `feat/cli`, see [010](./010-cli.md). `draft: true` i
 
 ### Step 13 — Framework adapters
 
-Status, 2026-11-26: done on `feat/frameworks`, merged with Steps 1–7, except the Hono mount. Server mounts: Next (route handlers and proxy) and SvelteKit (`handle`). Clients: React, Svelte, Solid and a `<route-surface>` web component, each with an example app. Not at parity yet: `useCapability`'s live mode exists only in `@route-sdk/vue`. Workflows, resume and multi-tab live in `@route-sdk/client`, so every adapter has them.
+Status, 2026-11-26: done. The Hono mount (`@route-sdk/hono`) and live mode for `useCapability` in React, Svelte and Solid (`watchCapability` in `@route-sdk/web`), on `feat/frameworks-parity`, closed the gaps below. Earlier, on `feat/frameworks`, merged with Steps 1–7: Server mounts: Next (route handlers and proxy) and SvelteKit (`handle`). Clients: React, Svelte, Solid and a `<route-surface>` web component, each with an example app. `useCapability`'s live mode existed only in `@route-sdk/vue`. Workflows, resume and multi-tab live in `@route-sdk/client`, so every adapter has them.
 
 One sub-step each, smallest first:
 
