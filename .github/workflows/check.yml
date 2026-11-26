@@ -8,6 +8,23 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # @route-sdk/store-sql runs the store conformance suite against it.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: route
+          POSTGRES_PASSWORD: route
+          POSTGRES_DB: route
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U route"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      ROUTE_SDK_POSTGRES_URL: postgres://route:route@localhost:5432/route
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
