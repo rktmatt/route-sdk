@@ -37,3 +37,7 @@ it("keeps delivering to other subscribers when one throws", async () => {
   expect(error).toHaveBeenCalledOnce()
   error.mockRestore()
 })
+
+it("marks itself as holding simulation data only", () => {
+  expect(createMemoryStore().simulation).toBe(true)
+})
