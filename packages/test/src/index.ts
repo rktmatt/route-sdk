@@ -39,7 +39,7 @@ export interface RouteFixtures {
   user: TestUser
   /** The store, as each audience reads it. */
   store: TestStore
-  /** Run a recorded workflow again in this test's harness. */
+  /** Run a recorded workflow again, in a fresh harness made from the same options. */
   replay: (recorded: readonly (ProjectedEvent | ExecutionEvent)[], options?: ReplayOptions) => Promise<ReplayResult>
   /** The harness itself: the handler and raw requests. */
   harness: RouteHarness
@@ -74,8 +74,10 @@ export function createRouteTest<Context = unknown>(options: RouteHarnessOptions<
     store: async ({ harness }, use) => {
       await use(harness.store)
     },
-    replay: async ({ harness }, use) => {
-      await use((recorded, replayOptions) => replay(harness, recorded, replayOptions))
+    // oxlint-disable-next-line no-empty-pattern -- vitest reads fixture dependencies from this destructuring.
+    replay: async ({}, use) => {
+      // A fresh harness each time: the recording's workflow id must be free.
+      await use((recorded, replayOptions) => replay(createRouteHarness(options), recorded, replayOptions))
     },
   })
 }

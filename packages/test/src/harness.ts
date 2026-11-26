@@ -208,13 +208,14 @@ export function createRouteHarness<Context = unknown>(options: RouteHarnessOptio
     headers.set("origin", ORIGIN)
     if (init.actor) headers.set(ACTOR_HEADER, init.actor)
     if (init.body !== undefined) headers.set("content-type", "application/json")
-    const response = await handler(
-      new Request(`${ORIGIN}${path}`, {
-        method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-        headers,
-        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      }),
-    )
+    const built = new Request(`${ORIGIN}${path}`, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers,
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    })
+    // DOM test environments (happy-dom, jsdom) drop Origin, a header only browsers may set: put back what they send.
+    if (built.headers.get("origin") !== ORIGIN) Object.defineProperty(built, "headers", { value: headers })
+    const response = await handler(built)
     const thrown = errors.shift()
     if (thrown !== undefined) throw thrown
     if (!response) throw new Error(`The route handler doesn't serve ${path}.`)

@@ -16,6 +16,7 @@
     "@route-sdk/nuxt": "workspace:*",
     "@route-sdk/server": "workspace:*",
     "@route-sdk/store-memory": "workspace:*",
+    "@route-sdk/test": "workspace:*",
     "@route-sdk/vue": "workspace:*",
     "@ui-sdk/core": "^0.1.0-beta.16",
     "@ui-sdk/vue": "^0.1.0-beta.16",
