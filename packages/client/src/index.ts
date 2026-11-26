@@ -29,7 +29,7 @@ export type { ActResponse, DiscoverEntry }
 export function actorFromSource(source: string | undefined): ActorKind {
   return source === "agent" ? "agent" : "user"
 }
-export type { LiveQuery } from "./live.ts"
+export { followLive, type LiveQuery } from "./live.ts"
 export { defaultGrantPrompt, type GrantDecision, type GrantPrompt, type GrantRequest } from "./grants.ts"
 export type { GrantView }
 export type { WorkflowHandle } from "./workflows.ts"

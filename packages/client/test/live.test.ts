@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { createRouteRuntime, type RouteEvent } from "../src/index.ts"
+import { createRouteRuntime, followLive, type RouteEvent } from "../src/index.ts"
 import { fakeUi } from "./helpers.ts"
 
 /** A server stream the test writes to. */
@@ -113,5 +113,33 @@ describe("live queries", () => {
     expect(events).toEqual([
       { type: "agent.called", method: "query", target: "account.profile", outcome: "live", ms: 0 },
     ])
+  })
+})
+
+describe("followLive", () => {
+  it("calls back for each push, then once at the end", async () => {
+    const server = stream()
+    const { runtime } = setup(() => server.response)
+    const results: unknown[] = []
+    const ended = vi.fn()
+    followLive(runtime.live("account.profile", {}, { actor: "user" }), (r) => results.push(r), ended)
+    server.send("result", { status: "ok", output: 1 })
+    await vi.waitFor(() => expect(results).toEqual([{ status: "ok", output: 1 }]))
+    server.end()
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce())
+  })
+
+  it("stops calling back once closed, and aborts the request", async () => {
+    const server = stream()
+    const { fetch, runtime } = setup(() => server.response)
+    const onResult = vi.fn()
+    const ended = vi.fn()
+    const stop = followLive(runtime.live("account.profile", {}, { actor: "user" }), onResult, ended)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    stop()
+    expect(fetch.mock.calls[0]![1]!.signal!.aborted).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(onResult).not.toHaveBeenCalled()
+    expect(ended).not.toHaveBeenCalled()
   })
 })

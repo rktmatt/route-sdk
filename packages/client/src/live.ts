@@ -62,3 +62,22 @@ export function openLiveQuery(open: (signal: AbortSignal) => Promise<Response>):
 
   return { close, [Symbol.asyncIterator]: () => channel.iterator(close) }
 }
+
+/**
+ * Read a live query into callbacks, for UI adapters: `onResult` for each push, `onEnd` once it stops. Returns a
+ * function that closes it; after that, neither callback runs again.
+ */
+export function followLive(live: LiveQuery, onResult: (response: ActResponse) => void, onEnd?: () => void): () => void {
+  let open = true
+  void (async () => {
+    for await (const response of live) {
+      if (!open) return
+      onResult(response)
+    }
+    if (open) onEnd?.()
+  })()
+  return () => {
+    open = false
+    live.close()
+  }
+}
