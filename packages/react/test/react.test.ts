@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { createElement, StrictMode, useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { RouteSdkProvider, useCapability, useHandoffDraft, useRouteAgent, useSurface } from "../src/index.ts"
-import { actorOf, fakeFetch, fakeUi } from "./fake.ts"
+import { actorOf, fakeFetch, fakeUi, liveServer } from "./fake.ts"
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -70,6 +70,48 @@ describe("@route-sdk/react", () => {
     await act(() => save.run({ newPassword: "x" }, { source: "agent" }))
     expect(actorOf(fetch, 1)).toBe("agent")
     expect(screen.getByText("handoff")).toBeTruthy()
+  })
+
+  it("keeps a live query current, restarts it when the input changes, and ends it on unmount", async () => {
+    const server = liveServer()
+    let setField!: (field: string) => void
+    function Profile() {
+      const [field, set] = useState("name")
+      setField = set
+      const profile = useCapability("account.profile", "query", { live: true, input: { field } })
+      const output = profile.result?.status === "ok" ? profile.result.output : null
+      return createElement("p", null, profile.pending ? "pending" : JSON.stringify(output))
+    }
+    const { unmount } = render(
+      createElement(RouteSdkProvider, { fetch: server.fetch, ui: fakeUi() }, createElement(Profile)),
+    )
+    expect(screen.getByText("pending")).toBeTruthy()
+    await waitFor(() => expect(server.inputs()).toEqual([{ field: "name" }]))
+
+    act(() => server.push("Ada"))
+    await waitFor(() => expect(screen.getByText('"Ada"')).toBeTruthy())
+    act(() => server.push("Grace"))
+    await waitFor(() => expect(screen.getByText('"Grace"')).toBeTruthy())
+
+    act(() => setField("email"))
+    await waitFor(() => expect(server.inputs()).toEqual([{ field: "name" }, { field: "email" }]))
+    const [, first] = server.fetch.mock.calls.find(([url]) => String(url).includes("live"))!
+    expect(first!.signal!.aborted).toBe(true)
+
+    unmount()
+    expect(server.fetch.mock.calls.at(-1)![1]!.signal!.aborted).toBe(true)
+  })
+
+  it("refuses a live action", () => {
+    function Bad() {
+      useCapability("account.change-password", "action", { live: true })
+      return null
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    expect(() =>
+      render(createElement(RouteSdkProvider, { fetch: fakeFetch(), ui: fakeUi() }, createElement(Bad))),
+    ).toThrow(/only queries can be live/)
+    vi.mocked(console.error).mockRestore()
   })
 
   it("puts the runtime the tree uses on window, under StrictMode", () => {

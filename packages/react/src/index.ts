@@ -1,6 +1,7 @@
 import {
   actorFromSource,
   createRouteRuntime,
+  followLive,
   MANIFEST_PATH,
   type ActResponse,
   type RouteAgent,
@@ -111,25 +112,57 @@ export interface UseCapability {
   result: ActResponse | null
 }
 
+export interface UseCapabilityOptions {
+  /**
+   * For a live query: subscribe on mount and keep `result` current with each push. The subscription restarts
+   * when `input` changes (compared by value), and ends on unmount.
+   */
+  live?: boolean
+  /** The live query's input. */
+  input?: unknown
+}
+
 /**
  * Call a capability from the app's own UI.
  * Pass the UI SDK change `source`: a press made by an agent runs as the agent,
  * so a user-owned capability hands off instead of running.
  */
-export function useCapability(id: string, kind: "action" | "query" = "action"): UseCapability {
+export function useCapability(
+  id: string,
+  kind: "action" | "query" = "action",
+  options: UseCapabilityOptions = {},
+): UseCapability {
   const runtime = useRouteRuntime()
   const [pending, setPending] = useState(false)
+  const [livePending, setLivePending] = useState(false)
   const [result, setResult] = useState<ActResponse | null>(null)
   const inFlight = useRef(0)
 
+  if (options.live && kind !== "query") throw new TypeError(`useCapability("${id}"): only queries can be live.`)
+  // Compared by value, so an inline `input={{ … }}` doesn't restart the subscription on every render.
+  const liveKey = options.live ? JSON.stringify(options.input ?? {}) : undefined
+  // Effects don't run during server rendering, so the stream never holds it open.
+  useEffect(() => {
+    if (liveKey === undefined) return undefined
+    setLivePending(true)
+    return followLive(
+      runtime.live(id, JSON.parse(liveKey), { actor: "user" }),
+      (response) => {
+        setResult(response)
+        setLivePending(false)
+      },
+      () => setLivePending(false),
+    )
+  }, [runtime, id, liveKey])
+
   const run = useCallback(
-    async (input: unknown, options: { source?: string; idempotencyKey?: string } = {}): Promise<ActResponse> => {
+    async (input: unknown, call: { source?: string; idempotencyKey?: string } = {}): Promise<ActResponse> => {
       inFlight.current++
       setPending(true)
       try {
         const response = await runtime.call(kind, id, input, {
-          actor: actorFromSource(options.source),
-          ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+          actor: actorFromSource(call.source),
+          ...(call.idempotencyKey ? { idempotencyKey: call.idempotencyKey } : {}),
         })
         setResult(response)
         return response
@@ -140,7 +173,7 @@ export function useCapability(id: string, kind: "action" | "query" = "action"): 
     [runtime, kind, id],
   )
 
-  return { run, pending, result }
+  return { run, pending: pending || livePending, result }
 }
 
 /**
