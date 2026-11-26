@@ -1,6 +1,6 @@
 # 008 — Delegation grants
 
-Status: accepted · Date: 2026-11-26 · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
+Status: done · Date: 2026-11-26 · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
 
 001 §6 says an in-page agent inherits the person's session, and that the actor is self-declared until grants exist. A grant fixes the first: the person approves an agent once, for some capabilities and for a while. Tickets narrow the second.
 
@@ -99,7 +99,7 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
   - An app replaces it with the `connect` runtime option: `(request) => Promise<{ scopes, ttlMs } | null>`.
 - The token is kept in `localStorage` (`route-sdk:grant:{basePath}`), so every tab and every reload uses it. It is bound to the session anyway. It is dropped on `grant_invalid`.
 - `runtime.grants.list()` and `runtime.grants.revoke(id)` back a "connected agents" settings section.
-- WebMCP tools go through the agent object, so they get the same flow. Their agent name is `"Browser agent (WebMCP)"`.
+- WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling.
 
 ## Not in this step
 

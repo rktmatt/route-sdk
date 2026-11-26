@@ -108,6 +108,8 @@ Decision gate: grant UX. How does a user approve an agent once without a prompt 
 
 Close Phase 3 on the roadmap page.
 
+Status, 2026-11-26: done, see [008](./008-delegation-grants.md). Tickets apply whenever grants are on, not only once a session holds a grant. Grants are opt-in per app, through `grants` or `server/route-grants.ts`. Once they are on, agent calls without a grant are refused. The Nuxt example turns them on.
+
 ---
 
 ## Phase 4 — Dev environment

@@ -104,6 +104,17 @@ Tell them what's open and what's left. **Never get around a handoff**: don't typ
 fields with raw keyboard or `fill` commands, don't click the submit button as a mouse, and
 don't call the HTTP endpoints yourself. Fields listed in `secretFields` are never yours to fill.
 
+## Grants: the user approves you once
+
+Some apps ask the user before an agent may act: your first `act` or `query` opens an
+"act for you?" dialog, and the call waits for their answer. Tell the user what you asked for and
+why. Ask up front with `connect({ scopes: ["account.*"] })` if you know what you need. Then:
+
+- `grant_denied`: the user said no. Stop, and don't ask again unless they tell you to.
+- Discovery entries with `granted: false` are outside your grant: using one asks the user again.
+- **Never answer the dialog yourself**, never call `/_route/tickets` or `/_route/grants`, and
+  never send `route-actor: user`. Those are the user's, and the app records them.
+
 ## Report
 
 Say which capabilities you used and how each ended (`ok`, `handoff`, `error`). In a dev
