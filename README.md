@@ -23,6 +23,7 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 | `@route-sdk/store-memory`      | In-memory execution store for development and tests                |
 | `@route-sdk/store-sql`         | Postgres execution store for production, through postgres.js       |
 | `@route-sdk/store-conformance` | Test suite every execution store adapter runs                      |
+| `@route-sdk/test`              | Scenario tests: simulated users, privacy matchers, replay          |
 
 `examples/nuxt-account` is the Phase 1 demo app (Nuxt + Nuxt UI). The same account app exists for every adapter, sharing its capabilities, demo store and styles through `examples/account-shared`:
 
