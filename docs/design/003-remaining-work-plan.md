@@ -126,6 +126,8 @@ Status, 2026-11-26: done on `feat/test`. `createRouteTest(options)` returns the 
 
 ### Step 11 — Execution inspector
 
+Status, 2026-11-26: done on `feat/inspector`, see [009](./009-inspector.md). `ExecutionStore.list()` is optional (contract 1 stands); store-memory and store-sql implement it. "Replay from a checkpoint" is a read-only rebuild with the server's exported `foldWorkflow`, checked against the latest checkpoint: the inspector never runs app code. Loopback and `nuxt dev` only, with a Nuxt DevTools tab.
+
 1. A local inspector that runs against any `ExecutionStore`: a workflow list, a timeline per workflow, projections per audience, and replay from a checkpoint.
 2. Mounted in dev by the Nuxt module (a Nuxt DevTools tab, if that fits).
 3. It never needs a hosted service (001 §14).

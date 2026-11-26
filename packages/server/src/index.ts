@@ -34,6 +34,7 @@ export type { ActResponse, DiscoverEntry }
 export { createMemoryEventBus, type EventBus, type ServerEvent } from "./events.ts"
 export { sseStream, type SseOptions, type SseSink } from "./sse.ts"
 export type { GrantOptions } from "./grants.ts"
+export { foldWorkflow, type EngineState, type OpenHandoff } from "./workflows.ts"
 
 export interface ResolvedContext<Context = unknown> {
   principal: Omit<Principal, "actor">

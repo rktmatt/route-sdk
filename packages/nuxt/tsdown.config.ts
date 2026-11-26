@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown"
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/runtime/plugin.ts", "src/runtime/server/handler.ts"],
+  entry: ["src/index.ts", "src/runtime/plugin.ts", "src/runtime/server/handler.ts", "src/runtime/server/inspector.ts"],
   deps: { neverBundle: [/^#route-sdk\//] },
   format: "esm",
   platform: "node",

@@ -9,7 +9,7 @@ import {
 import { createMemoryStore } from "@route-sdk/store-memory"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
-import { createRouteHandler, WORKFLOW_HEADER } from "../src/index.ts"
+import { createRouteHandler, foldWorkflow, WORKFLOW_HEADER, type EngineState } from "../src/index.ts"
 
 const ORIGIN = "https://shop.test"
 
@@ -262,6 +262,21 @@ describe("defined workflows", () => {
 
     // Every load started after a checkpoint, never from the first event.
     expect(read.mock.calls.every(([, options]) => (options.after ?? 0) > 0)).toBe(true)
+  })
+
+  it("exports the fold its checkpoints are made with", async () => {
+    const { act, store } = setup()
+    const { workflowId } = await act({ capability: "account.secure", input: { alerts: true } }, "agent")
+    const log = await history(store, workflowId!, "system")
+    const checkpoint = await store.latest(workflowId!)
+
+    const rebuilt = foldWorkflow(log.filter((e) => e.seq <= (checkpoint?.seq ?? 0)))
+    expect(rebuilt).toEqual({ seq: checkpoint?.seq, state: checkpoint?.state })
+    // From the checkpoint or from nothing, the result is the same.
+    expect(
+      foldWorkflow(log, checkpoint ? { seq: checkpoint.seq, state: checkpoint.state as EngineState } : undefined),
+    ).toEqual(foldWorkflow(log))
+    expect(foldWorkflow(log).state).toMatchObject({ owner: "u1", open: [{ capability: "account.change-password" }] })
   })
 
   it("fails the workflow when a step fails", async () => {
