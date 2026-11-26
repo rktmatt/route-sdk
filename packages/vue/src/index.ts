@@ -1,4 +1,5 @@
 import {
+  actorFromSource,
   createRouteRuntime,
   type ActResponse,
   type LiveQuery,
@@ -114,7 +115,7 @@ export function useCapability(
     pending.value = true
     try {
       result.value = await runtime.call(kind, id, input, {
-        actor: call.source === "agent" ? "agent" : "user",
+        actor: actorFromSource(call.source),
         ...(call.idempotencyKey ? { idempotencyKey: call.idempotencyKey } : {}),
       })
       return result.value
