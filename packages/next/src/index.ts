@@ -11,6 +11,7 @@ export {
   useSurface,
   type RouteSdkProviderProps,
   type UseCapability,
+  type UseCapabilityOptions,
 } from "@route-sdk/react"
 
 /**

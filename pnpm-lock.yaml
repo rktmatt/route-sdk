@@ -537,6 +537,25 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/hono:
+    dependencies:
+      '@route-sdk/server':
+        specifier: workspace:*
+        version: link:../server
+    devDependencies:
+      '@route-sdk/core':
+        specifier: workspace:*
+        version: link:../core
+      hono:
+        specifier: ^4.13.21
+        version: 4.13.21
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/inspector:
     dependencies:
       '@route-sdk/core':
