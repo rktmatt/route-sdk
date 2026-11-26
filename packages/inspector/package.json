@@ -1,0 +1,33 @@
+{
+  "name": "@route-sdk/inspector",
+  "version": "0.0.0",
+  "description": "A local page for reading what a Route SDK execution store recorded.",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/core": "workspace:*",
+    "@route-sdk/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@route-sdk/store-memory": "workspace:*",
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  }
+}
