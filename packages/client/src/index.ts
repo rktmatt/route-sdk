@@ -30,6 +30,7 @@ export function actorFromSource(source: string | undefined): ActorKind {
   return source === "agent" ? "agent" : "user"
 }
 export { followLive, type LiveQuery } from "./live.ts"
+export { invalidateOnAction, routeQueryKey } from "./invalidate.ts"
 export { defaultGrantPrompt, type GrantDecision, type GrantPrompt, type GrantRequest } from "./grants.ts"
 export type { GrantView }
 export type { WorkflowHandle } from "./workflows.ts"
@@ -182,6 +183,8 @@ export interface RouteAgent {
 export interface RouteRuntime {
   agent: RouteAgent
   readonly ui: UiAgent
+  /** The manifest, fetched once. Unlike `agent.manifest()`, it isn't reported as an agent call. */
+  manifest(): Promise<Manifest>
   /** The WebMCP registration, when `webmcp` is on and this runs in a browser. */
   readonly webmcp: WebMcpRegistration | undefined
   call(
@@ -880,6 +883,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       return ui()
     },
     webmcp,
+    manifest,
     call,
     live,
     grants,
