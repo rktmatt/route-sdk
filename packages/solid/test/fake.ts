@@ -48,3 +48,37 @@ export function fakeUi(): UiAgent {
 
 export const actorOf = (fetch: FakeFetch, call: number): string | null =>
   new Headers(fetch.mock.calls[call]![1]!.headers).get("route-actor")
+
+/** A live query's server stream the test writes to, answering every `/_route/live/` request. */
+export function liveServer(): {
+  fetch: FakeFetch
+  /** The decoded inputs of each live request so far. */
+  inputs: () => unknown[]
+  push: (output: unknown) => void
+} {
+  const encoder = new TextEncoder()
+  const controllers: ReadableStreamDefaultController<Uint8Array>[] = []
+  const fetch: FakeFetch = vi.fn(async (url: RequestInfo | URL) => {
+    if (!String(url).startsWith("/_route/live/")) return Response.json({ status: "ok", output: null })
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void controllers.push(c) })
+    return new Response(body, { headers: { "content-type": "text/event-stream" } })
+  })
+  return {
+    fetch,
+    inputs: () =>
+      fetch.mock.calls
+        .map(([url]) => new URL(String(url), "http://x").searchParams.get("input"))
+        .filter((input) => input !== null)
+        .map((input) => JSON.parse(input)),
+    push: (output) => {
+      const message = encoder.encode(`event: result\ndata: ${JSON.stringify({ status: "ok", output })}\n\n`)
+      for (const controller of controllers) {
+        try {
+          controller.enqueue(message)
+        } catch {
+          // A closed stream: its subscription ended.
+        }
+      }
+    },
+  }
+}

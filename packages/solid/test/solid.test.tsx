@@ -3,7 +3,7 @@ import { render } from "@solidjs/web"
 import { createSignal, flush, Show } from "solid-js"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { RouteSdkProvider, useCapability, useHandoffDraft, useSurface } from "../src/index.ts"
-import { actorOf, fakeFetch, fakeUi } from "./fake.ts"
+import { actorOf, fakeFetch, fakeUi, liveServer } from "./fake.ts"
 
 let dispose: (() => void) | undefined
 afterEach(() => {
@@ -98,5 +98,47 @@ describe("@route-sdk/solid", () => {
     flush()
     expect(document.body.textContent).toBe("handoff")
     expect(actorOf(fetch, 0)).toBe("agent")
+  })
+
+  it("keeps a live query current, restarts it when the input changes, and ends it on dispose", async () => {
+    const server = liveServer()
+    let setField!: (field: string) => void
+    function Profile() {
+      const [field, set] = createSignal("name")
+      setField = set
+      const profile = useCapability("account.profile", "query", { live: true, input: () => ({ field: field() }) })
+      const output = () => {
+        const current = profile.result()
+        return current?.status === "ok" ? current.output : null
+      }
+      return <p>{profile.pending() ? "pending" : JSON.stringify(output())}</p>
+    }
+    dispose = render(
+      () => (
+        <RouteSdkProvider fetch={server.fetch} ui={fakeUi()}>
+          <Profile />
+        </RouteSdkProvider>
+      ),
+      document.body,
+    )
+    flush()
+    await vi.waitFor(() => expect(server.inputs()).toEqual([{ field: "name" }]))
+    expect(document.body.textContent).toBe("pending")
+
+    server.push("Ada")
+    await vi.waitFor(() => {
+      flush()
+      expect(document.body.textContent).toBe('"Ada"')
+    })
+
+    setField("email")
+    flush()
+    await vi.waitFor(() => expect(server.inputs()).toEqual([{ field: "name" }, { field: "email" }]))
+    const live = server.fetch.mock.calls.filter(([url]) => String(url).includes("/live/"))
+    expect(live[0]![1]!.signal!.aborted).toBe(true)
+
+    dispose()
+    dispose = undefined
+    expect(live[1]![1]!.signal!.aborted).toBe(true)
   })
 })
