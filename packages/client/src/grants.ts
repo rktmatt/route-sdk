@@ -82,7 +82,12 @@ function element<K extends keyof HTMLElementTagNameMap>(
  */
 export const defaultGrantPrompt: GrantPrompt = (request) =>
   new Promise((resolve) => {
+    // Every style is explicit: the host page's CSS reset (Tailwind's preflight, say) must not undo the dialog.
     const dialog = element("dialog", {
+      position: "fixed",
+      inset: "0",
+      margin: "auto",
+      height: "fit-content",
       maxWidth: "28rem",
       width: "calc(100% - 2rem)",
       padding: "1.25rem",
@@ -114,10 +119,11 @@ export const defaultGrantPrompt: GrantPrompt = (request) =>
       const box = element("input")
       box.type = "checkbox"
       box.checked = true
+      box.style.marginTop = "0.2rem"
       box.value = scope
       const text = element("span")
       text.append(element("code", { fontWeight: "600" }, scope))
-      const names = capabilities.map((c) => c.title ?? c.id).join(", ")
+      const names = capabilities.map((c) => c.title ?? c.description).join(" · ")
       text.append(element("span", { display: "block", opacity: "0.75" }, names || "No capability yet."))
       row.append(box, text)
       list.append(row)
@@ -125,7 +131,13 @@ export const defaultGrantPrompt: GrantPrompt = (request) =>
     })
 
     const expiryRow = element("label", { display: "flex", gap: "0.5rem", alignItems: "center", marginBottom: "1rem" })
-    const select = element("select")
+    const select = element("select", {
+      padding: "0.25rem 0.5rem",
+      border: "1px solid color-mix(in srgb, CanvasText 30%, transparent)",
+      borderRadius: "0.375rem",
+      background: "Canvas",
+      color: "CanvasText",
+    })
     for (const ms of expiryChoices(request.ttl)) {
       const option = element("option", {}, label(ms))
       option.value = String(ms)
@@ -135,9 +147,18 @@ export const defaultGrantPrompt: GrantPrompt = (request) =>
     expiryRow.append(element("span", {}, "For"), select)
 
     const actions = element("div", { display: "flex", justifyContent: "flex-end", gap: "0.5rem" })
-    const deny = element("button", { padding: "0.4rem 0.9rem" }, "Deny")
+    const button = (primary: boolean): Partial<CSSStyleDeclaration> => ({
+      padding: "0.4rem 0.9rem",
+      borderRadius: "0.375rem",
+      border: "1px solid color-mix(in srgb, CanvasText 30%, transparent)",
+      background: primary ? "CanvasText" : "Canvas",
+      color: primary ? "Canvas" : "CanvasText",
+      fontWeight: primary ? "600" : "400",
+      cursor: "pointer",
+    })
+    const deny = element("button", button(false), "Deny")
     deny.type = "button"
-    const approve = element("button", { padding: "0.4rem 0.9rem", fontWeight: "600" }, "Approve")
+    const approve = element("button", button(true), "Approve")
     approve.type = "button"
     actions.append(deny, approve)
 
