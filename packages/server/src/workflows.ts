@@ -17,14 +17,14 @@ import {
 type Handoff = Extract<ActResponse, { status: "handoff" }>
 
 /** A handoff waiting for the person. `step` is set when a defined workflow opened it. */
-interface OpenHandoff {
+export interface OpenHandoff {
   capability: string
   reason: Handoff["reason"]
   step?: number
 }
 
-/** A workflow, folded from its events. Checkpoints store exactly this. */
-interface WorkflowState {
+/** A workflow as the engine folds it from its events, read as `system`. Checkpoints store exactly this. */
+export interface EngineState {
   /** The user whose session started it. */
   owner?: string
   /** Set for a defined workflow, by `workflow.started`. */
@@ -35,7 +35,7 @@ interface WorkflowState {
   done: boolean
 }
 
-const emptyState = (): WorkflowState => ({ results: {}, open: [], done: false })
+const emptyState = (): EngineState => ({ results: {}, open: [], done: false })
 
 const stepOf = (key: string | undefined, suffix: string): number | undefined => {
   const match = key ? new RegExp(`^step:(\\d+):${suffix}$`).exec(key) : null
@@ -43,8 +43,8 @@ const stepOf = (key: string | undefined, suffix: string): number | undefined => 
 }
 
 /** Apply one event. Events come in `seq` order, read as `system`. */
-function fold(state: WorkflowState, event: ProjectedEvent, first: boolean): WorkflowState {
-  const next: WorkflowState = { ...state, results: { ...state.results }, open: [...state.open] }
+function fold(state: EngineState, event: ProjectedEvent, first: boolean): EngineState {
+  const next: EngineState = { ...state, results: { ...state.results }, open: [...state.open] }
   if (first) {
     // An agent's id names its grant; the workflow belongs to the user it acted for.
     const owner = event.actor.kind === "agent" ? event.actor.onBehalfOf : event.actor.id
@@ -83,6 +83,24 @@ function fold(state: WorkflowState, event: ProjectedEvent, first: boolean): Work
       break
   }
   return next
+}
+
+/**
+ * Fold events, read as `system` and in `seq` order, the way the engine does: from `from` (a checkpoint) or from
+ * nothing. Read-only tooling such as the inspector uses it to check what the engine would resume from.
+ */
+export function foldWorkflow(
+  events: Iterable<ProjectedEvent>,
+  from?: { state: EngineState; seq: number },
+): { state: EngineState; seq: number } {
+  let state = from ? structuredClone(from.state) : emptyState()
+  let seq = from?.seq ?? 0
+  for (const event of events) {
+    if (event.seq <= seq) continue
+    state = fold(state, event, event.seq === 1)
+    seq = event.seq
+  }
+  return { state, seq }
 }
 
 /** Who did it, as an event records it. An agent has no id of its own yet: record whose session it used. */
@@ -154,10 +172,10 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
   }
 
   /** The workflow's state: its latest checkpoint, then the events after it. `seq` is 0 for an unknown workflow. */
-  async function load(workflowId: string): Promise<{ state: WorkflowState; seq: number }> {
+  async function load(workflowId: string): Promise<{ state: EngineState; seq: number }> {
     try {
       const checkpoint = await store.latest(workflowId)
-      let state = (checkpoint?.state as WorkflowState | undefined) ?? emptyState()
+      let state = (checkpoint?.state as EngineState | undefined) ?? emptyState()
       let seq = checkpoint?.seq ?? 0
       for await (const event of store.read(workflowId, { audience: "system", after: seq })) {
         state = fold(state, event, event.seq === 1)
@@ -173,7 +191,7 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
    * A running workflow: appends go through `record`, which keeps the folded state and seq current, so a
    * checkpoint is always the state as of its seq.
    */
-  function session(workflowId: string, loaded: { state: WorkflowState; seq: number }) {
+  function session(workflowId: string, loaded: { state: EngineState; seq: number }) {
     let { state, seq } = loaded
     return {
       get state() {
@@ -204,7 +222,7 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
     capability: Capability,
     reason: Handoff["reason"],
     step?: number,
-    into?: { state: WorkflowState; record: (events: PendingEvent[]) => Promise<void> },
+    into?: { state: EngineState; record: (events: PendingEvent[]) => Promise<void> },
   ): Promise<Handoff> {
     const target = into ?? {
       state: (await load(workflowId)).state,
