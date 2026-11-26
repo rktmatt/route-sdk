@@ -94,6 +94,8 @@ Decision gate: multi-tab. Which tab receives `open()` when a workflow is shared 
 2. It passes `store-conformance`. CI runs it against a Postgres service container.
 3. SQLite comes later and is not part of this step.
 
+Status, 2026-11-26: done. postgres.js 4 (peer dependency), versioned migrations under an advisory lock, `LISTEN/NOTIFY` for `subscribe`. Without `ROUTE_SDK_POSTGRES_URL` its tests are skipped locally; CI always sets it.
+
 ### Step 9 — Delegation grants
 
 Decision gate: grant UX. How does a user approve an agent once without a prompt on every capability (an open question in 001)? Settle scopes (capability ids and globs), expiry defaults, and the approval surface.
