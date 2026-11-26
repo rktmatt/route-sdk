@@ -73,7 +73,9 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
       const prefix = `t${Date.now().toString(36)}_`
       await Promise.all([migrate(sql, { prefix }), migrate(sql, { prefix }), migrate(sql, { prefix })])
       const rows = await sql<{ version: number }[]>`select version from ${sql(`${prefix}migrations`)}`
-      expect(rows.map((r) => r.version).toSorted((a, b) => a - b)).toEqual(Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1))
+      expect(rows.map((r) => r.version).toSorted((a, b) => a - b)).toEqual(
+        Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1),
+      )
 
       const store = createPostgresStore(sql, { prefix, migrate: false })
       const id = workflow()

@@ -22,6 +22,17 @@ export interface Grant {
   revokedAt?: string
 }
 
+/** A grant as `GET {base}/grants` lists it to its user. */
+export interface GrantView {
+  id: string
+  agent: { name: string }
+  scopes: string[]
+  createdAt: string
+  expiresAt: string
+  /** Whether it belongs to the session that asked. */
+  current: boolean
+}
+
 /** A grant as a store keeps it: with the SHA-256 of its token, hex-encoded. */
 export interface StoredGrant extends Grant {
   tokenHash: string
