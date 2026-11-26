@@ -1,7 +1,14 @@
 import { createRouteRuntime } from "@route-sdk/client"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { createRouteSdk, defineRouteSurface, onHandoffDraft, runCapability, setRouteRuntime } from "../src/index.ts"
-import { actorOf, fakeFetch, fakeUi, manifest } from "./fake.ts"
+import {
+  createRouteSdk,
+  defineRouteSurface,
+  onHandoffDraft,
+  runCapability,
+  setRouteRuntime,
+  watchCapability,
+} from "../src/index.ts"
+import { actorOf, fakeFetch, fakeUi, liveServer, manifest } from "./fake.ts"
 
 beforeAll(() => defineRouteSurface())
 afterEach(() => {
@@ -71,6 +78,19 @@ describe("helpers", () => {
     await runCapability("account.change-password", {}, { source: "agent" })
     await runCapability("account.change-password", {})
     expect([actorOf(fetch, 0), actorOf(fetch, 1)]).toEqual(["agent", "user"])
+  })
+
+  it("follows a live query as the user until stopped", async () => {
+    const server = liveServer()
+    setRouteRuntime(createRouteRuntime({ fetch: server.fetch, ui: fakeUi() }))
+    const results: unknown[] = []
+    const stop = watchCapability("account.profile", { field: "name" }, (result) => results.push(result))
+    await vi.waitFor(() => expect(server.inputs()).toEqual([{ field: "name" }]))
+    expect(actorOf(server.fetch, 0)).toBe("user")
+    server.push("Ada")
+    await vi.waitFor(() => expect(results).toEqual([{ status: "ok", output: "Ada" }]))
+    stop()
+    expect(server.fetch.mock.calls[0]![1]!.signal!.aborted).toBe(true)
   })
 
   it("delivers drafts that arrive while listening", async () => {

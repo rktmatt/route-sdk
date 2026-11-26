@@ -1,6 +1,7 @@
 import {
   actorFromSource,
   createRouteRuntime,
+  followLive,
   MANIFEST_PATH,
   type ActResponse,
   type RouteAgent,
@@ -67,6 +68,18 @@ export function runCapability(
     actor: actorFromSource(options.source),
     ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
   })
+}
+
+/**
+ * Follow a live query from the app's own UI, as the user: `listener` gets the current result, then each update the
+ * server pushes. Returns the function that stops it. To change the input, stop it and watch again.
+ *
+ * ```ts
+ * const stop = watchCapability("account.profile", {}, (result) => render(result))
+ * ```
+ */
+export function watchCapability(id: string, input: unknown, listener: (result: ActResponse) => void): () => void {
+  return followLive(getRouteRuntime().live(id, input ?? {}, { actor: "user" }), listener)
 }
 
 /**
