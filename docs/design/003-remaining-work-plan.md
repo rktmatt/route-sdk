@@ -138,6 +138,8 @@ Status, 2026-11-26: done on `feat/inspector`, see [009](./009-inspector.md). `Ex
 
 ### Step 12 — `@route-sdk/cli`
 
+Status, 2026-11-26: done on `feat/cli`, see [010](./010-cli.md). `draft: true` is a core field the server skips. `discover` parses Nuxt, Next, SvelteKit and `"use server"` files with oxc-parser. `validate` and `inspect` load capabilities with jiti. CI runs `pnpm validate:capabilities` (`--strict`) on the example apps.
+
 1. `route-sdk discover`: scan route handlers and server functions, and write **draft** capabilities (`draft: true`, closed by default).
 2. `route-sdk validate`: fail when a capability lacks `permission`, or when an input field named like a secret (`password`, `token`, `otp`, `card`, …) lacks `secret: true`. Wire it into CI.
 3. `route-sdk inspect`: print the manifest and the discovery result for a principal.

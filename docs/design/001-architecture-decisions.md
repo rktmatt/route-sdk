@@ -265,7 +265,7 @@ Agreed that a rewrite is acceptable, and agentic coding makes it cheap **if it i
 
 - **Level 1 is still a one-liner.** `defineAction({ id, input, handler: existingServerFn })`. The schema can be inferred from an existing zod or valibot schema if one is present.
 - **Rewrites are for the agent to do.** Ship a skill (`npx skills add route-sdk`), as UI SDK does, together with `route-sdk discover`. The command scans route handlers and server functions and emits **draft** capabilities that are closed by default (`owner: "user"`, agent visibility `status`). Then `route-sdk validate` fails CI when a capability lacks `permission`, or when an input field named like a secret (`password`, `token`, `otp`, `card`…) lacks `secret: true`.
-- **Approval is explicit.** Generated drafts are not exported until a developer removes `draft: true`.
+- **Approval is explicit.** Generated drafts are not exported until a developer removes `draft: true`. Implemented in `@route-sdk/cli` (010): the server leaves drafts out.
 
 ---
 

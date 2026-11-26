@@ -127,6 +127,37 @@ describe("manifest", () => {
   })
 })
 
+describe("drafts", () => {
+  it("leaves a draft out of the manifest, discovery and calls, and says so once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const draft = defineAction({
+      id: "account.export",
+      description: "Export the account.",
+      input: z.object({}),
+      owner: "shared",
+      draft: true,
+      permission: () => true,
+      handler: () => ({ exported: true }),
+    })
+    const withDraft = createRouteHandler({ capabilities: [profile, draft] })
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("account.export"))
+    warn.mockRestore()
+
+    const manifest = await (await withDraft(new Request(`${ORIGIN}${MANIFEST_PATH}`)))!.json()
+    expect(manifest.capabilities.map((c: { id: string }) => c.id)).toEqual(["account.profile"])
+    const found = await read(await withDraft(new Request(`${ORIGIN}/_route/capabilities?q=export`)))
+    expect(found.body.capabilities).toEqual([])
+    const called = await withDraft(
+      new Request(`${ORIGIN}/_route/act`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "route-actor": "user", origin: ORIGIN },
+        body: JSON.stringify({ capability: "account.export", input: {} }),
+      }),
+    )
+    expect(called?.status).toBe(404)
+  })
+})
+
 describe("discovery", () => {
   it("filters by text and reports availability per actor", async () => {
     const headers = { cookie: "session=1", "route-actor": "agent" }

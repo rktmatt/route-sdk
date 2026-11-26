@@ -148,10 +148,18 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  */
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
-  const manifest: Manifest = buildManifest(options.capabilities)
+  // Drafts from `route-sdk discover` are left out until someone deletes `draft: true` (docs/design/010).
+  const drafts = options.capabilities.filter((capability) => capability.draft)
+  if (drafts.length) {
+    console.warn(
+      `Route SDK: skipping ${drafts.length} draft capabilit${drafts.length === 1 ? "y" : "ies"} until reviewed: ${drafts.map((c) => c.id).join(", ")}.`,
+    )
+  }
+  const capabilities = options.capabilities.filter((capability) => !capability.draft)
+  const manifest: Manifest = buildManifest(capabilities)
   const manifestBody = JSON.stringify(manifest)
   const byId = new Map<string, Capability>()
-  for (const capability of options.capabilities) {
+  for (const capability of capabilities) {
     const current = byId.get(capability.id)
     if (!current || capability.version > current.version) byId.set(capability.id, capability)
   }
@@ -167,7 +175,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
   const events = options.events ?? createMemoryEventBus()
   const store = options.store
   if (store) assertStoreContract(store)
-  const workflow = options.capabilities.find(isWorkflow)
+  const workflow = capabilities.find(isWorkflow)
   if (workflow && !store)
     throw new TypeError(`Workflow "${workflow.id}" needs a store: pass \`store\` to createRouteHandler.`)
 

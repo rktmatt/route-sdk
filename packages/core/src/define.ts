@@ -67,6 +67,11 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   owner?: Owner
   permission: (context: PolicyContext) => boolean | Promise<boolean>
   surfaces?: Surface[]
+  /**
+   * Written by `route-sdk discover` and not yet reviewed. The server leaves a draft out entirely: not in the
+   * manifest, not discoverable, not callable. Deleting the flag is the approval (docs/design/010).
+   */
+  draft?: true
   /** Brand only; gives `Context` an inference site. */
   readonly __context?: Context
 }

@@ -169,6 +169,9 @@ importers:
       '@arethetypeswrong/cli':
         specifier: ^0.18.5
         version: 0.18.5
+      '@route-sdk/cli':
+        specifier: workspace:*
+        version: link:packages/cli
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -473,6 +476,34 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
+
+  packages/cli:
+    dependencies:
+      '@route-sdk/core':
+        specifier: workspace:*
+        version: link:../core
+      '@route-sdk/server':
+        specifier: workspace:*
+        version: link:../server
+      '@route-sdk/store-memory':
+        specifier: workspace:*
+        version: link:../store-memory
+      jiti:
+        specifier: ^2.7.0
+        version: 2.7.0
+      oxc-parser:
+        specifier: ^0.156.0
+        version: 0.156.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/client:
     dependencies:
