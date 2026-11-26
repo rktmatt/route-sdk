@@ -124,6 +124,11 @@ the browser for what only the page shows (forms, redaction in the DOM). To read 
 recorded in a Nuxt app under `nuxt dev`, open `/_route/inspector` (or fetch its JSON API under
 `/_route/inspector/api/workflows`): it is local and read-only.
 
+To add capabilities to an app that has none, run `route-sdk discover`: it drafts one closed
+capability per route, which the server ignores until `draft: true` is deleted. Fill in each
+handler, review owner, permission and secret fields with the developer, then run
+`route-sdk validate` before deleting the flag. Never delete `draft: true` on your own.
+
 ## Report
 
 Say which capabilities you used and how each ended (`ok`, `handoff`, `error`). In a dev
