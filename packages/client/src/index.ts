@@ -208,6 +208,16 @@ export interface RouteRuntime {
     /** Active grants in every session of this user. */
     list(): Promise<GrantView[]>
     revoke(id: string): Promise<boolean>
+    /**
+     * Create a grant from the person's own settings page, such as a user-bound one (`binding: "user"`) to paste into
+     * an MCP client. Returns the token, shown once: it isn't kept by the runtime, and never given to the in-page agent.
+     */
+    create(input: {
+      name: string
+      scopes: string[]
+      ttlMs?: number
+      binding?: GrantView["binding"]
+    }): Promise<{ token: string; grant: GrantView }>
   }
 }
 
@@ -324,23 +334,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         return null
       }
 
-      const ticket = await takeTicket(GRANT_CAPABILITY)
-      const response = await fetchImpl(`${basePath}/grants`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "content-type": "application/json",
-          [ACTOR_HEADER]: "user",
-          ...(ticket ? { [TICKET_HEADER]: ticket } : {}),
-        },
-        body: JSON.stringify({ agent: { name }, scopes: decision.scopes, ttlMs: decision.ttlMs }),
-      })
-      const body = await readJson<HeldGrant | { status: "error"; error: { message: string } }>(response)
-      if (!response.ok || !body || !("token" in body)) {
-        throw new Error(
-          body && "error" in body ? body.error.message : `Could not approve the agent (HTTP ${response.status}).`,
-        )
-      }
+      const body = await mintGrant({ agent: { name }, scopes: decision.scopes, ttlMs: decision.ttlMs })
       setHeld(body)
       emit({ type: "grant.approved", grant: body.grant })
       return body.grant
@@ -366,7 +360,31 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     }).catch(() => {})
   }
 
+  async function mintGrant(body: object): Promise<HeldGrant> {
+    const ticket = await takeTicket(GRANT_CAPABILITY)
+    const response = await fetchImpl(`${basePath}/grants`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        [ACTOR_HEADER]: "user",
+        ...(ticket ? { [TICKET_HEADER]: ticket } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    const read = await readJson<HeldGrant | { status: "error"; error: { message: string } }>(response)
+    if (!response.ok || !read || !("token" in read)) {
+      throw new Error(
+        read && "error" in read ? read.error.message : `Could not approve the agent (HTTP ${response.status}).`,
+      )
+    }
+    return read
+  }
+
   const grants: RouteRuntime["grants"] = {
+    async create({ name, scopes, ttlMs, binding }) {
+      return mintGrant({ agent: { name }, scopes, ...(ttlMs ? { ttlMs } : {}), ...(binding ? { binding } : {}) })
+    },
     async list() {
       const response = await fetchImpl(`${basePath}/grants`, {
         credentials: "same-origin",

@@ -42,7 +42,10 @@ function setup(connect?: GrantPrompt) {
   const handler = createRouteHandler({
     capabilities: [rename, exportData, changePassword],
     context: () => ({ principal: { authenticated: true, userId: "u1", sessionId: "s1" }, ctx: {} }),
-    grants: { store: createMemoryGrantStore() },
+    grants: {
+      store: createMemoryGrantStore(),
+      principal: (grant) => ({ authenticated: true, userId: grant.userId }),
+    },
   })
   const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers)
@@ -131,6 +134,13 @@ describe("an agent without a grant", () => {
     expect(await other.agent.act({ capability: "billing.export", input: {} })).toMatchObject({ status: "ok" })
 
     await runtime.agent.disconnect()
+    expect(localStorage.getItem("route-sdk:grant:/_route")).toBeNull()
+  })
+  it("create a user-bound grant for an agent outside the page, without handing it to this one", async () => {
+    const { runtime } = setup()
+    const { token, grant } = await runtime.grants.create({ name: "Claude", scopes: ["account.*"], binding: "user" })
+    expect(token).toMatch(/^[\w-]{43}$/)
+    expect(grant).toMatchObject({ agent: { name: "Claude" }, binding: "user", current: false })
     expect(localStorage.getItem("route-sdk:grant:/_route")).toBeNull()
   })
 })

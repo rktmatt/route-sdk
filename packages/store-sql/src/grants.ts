@@ -14,6 +14,7 @@ interface GrantRow {
   id: string
   user_id: string
   session_id: string
+  binding: "session" | "user"
   agent: { name: string }
   scopes: string[]
   created_at: Date
@@ -32,6 +33,7 @@ const fromGrant = (row: GrantRow): StoredGrant => ({
   id: row.id,
   userId: row.user_id,
   sessionId: row.session_id,
+  ...(row.binding === "user" ? { binding: "user" as const } : {}),
   agent: row.agent,
   scopes: row.scopes,
   createdAt: row.created_at.toISOString(),
@@ -65,9 +67,9 @@ export function createPostgresGrantStore(sql: Sql, options: PostgresGrantStoreOp
       await ready()
       await sql`
         insert into ${sql(tables.grants)}
-          (token_hash, id, user_id, session_id, agent, scopes, created_at, expires_at, revoked_at)
+          (token_hash, id, user_id, session_id, binding, agent, scopes, created_at, expires_at, revoked_at)
         values (
-          ${grant.tokenHash}, ${grant.id}, ${grant.userId}, ${grant.sessionId},
+          ${grant.tokenHash}, ${grant.id}, ${grant.userId}, ${grant.sessionId}, ${grant.binding ?? "session"},
           ${sql.json(grant.agent)}, ${grant.scopes},
           ${grant.createdAt}, ${grant.expiresAt}, ${grant.revokedAt ?? null}
         )`

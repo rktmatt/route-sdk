@@ -8,11 +8,20 @@ export const GRANT_CAPABILITY = "route.grant"
 /** Version of the `GrantStore` contract. A breaking change to the interface increments it. */
 export const GRANT_STORE_CONTRACT = 1
 
+/**
+ * What a grant is bound to. `session` (the default): the browser session that approved it, for in-page agents.
+ * `user`: the user, for agents outside the page that hold no cookie, such as over MCP (docs/design/011).
+ */
+export type GrantBinding = "session" | "user"
+
 /** A delegation grant, as the person and the agent may see it. Never holds the token. */
 export interface Grant {
   id: string
   userId: string
+  /** The session that approved it. A session-bound grant works only in that session. */
   sessionId: string
+  /** Absent means `session`. A store that drops it fails closed: the grant works only in its session. */
+  binding?: GrantBinding
   agent: { name: string }
   /** Capability ids, prefix globs such as `account.*`, or `*`. */
   scopes: string[]
@@ -31,6 +40,7 @@ export interface GrantView {
   expiresAt: string
   /** Whether it belongs to the session that asked. */
   current: boolean
+  binding: GrantBinding
 }
 
 /** A grant as a store keeps it: with the SHA-256 of its token, hex-encoded. */

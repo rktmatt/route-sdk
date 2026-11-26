@@ -56,6 +56,13 @@ export function runGrantStoreConformance(name: string, options: GrantConformance
           expect(await store.grantByToken(unique("hash"))).toBeNull()
         }))
 
+      it("keeps a grant's binding to its user", () =>
+        withStore(async (store) => {
+          const created = grant({ binding: "user" })
+          await store.createGrant(created)
+          expect(await store.grantByToken(created.tokenHash)).toEqual(created)
+        }))
+
       it("doesn't let callers change a stored grant through the objects it takes or returns", () =>
         withStore(async (store) => {
           const created = grant()

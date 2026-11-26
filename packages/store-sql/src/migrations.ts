@@ -92,6 +92,9 @@ const MIGRATIONS: readonly string[] = [
   alter table {p}workflows alter column updated_at set not null, alter column updated_at set default now();
   create index {p}workflows_recent on {p}workflows (updated_at desc, id desc) where last_seq > 0;
   `,
+  `
+  alter table {p}grants add column binding text not null default 'session' check (binding in ('session', 'user'));
+  `,
 ]
 
 /** The schema version this package writes. */

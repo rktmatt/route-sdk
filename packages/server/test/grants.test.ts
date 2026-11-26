@@ -2,7 +2,7 @@ import { defineAction, defineQuery, type ProjectedEvent } from "@route-sdk/core"
 import { createMemoryGrantStore, createMemoryStore } from "@route-sdk/store-memory"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
-import { createRouteHandler, WORKFLOW_HEADER } from "../src/index.ts"
+import { createRouteHandler, WORKFLOW_HEADER, type GrantOptions } from "../src/index.ts"
 
 const ORIGIN = "https://shop.test"
 const HOUR = 60 * 60 * 1000
@@ -44,16 +44,21 @@ const profile = defineQuery({
   handler: (_input, { principal }) => ({ grant: principal.grant?.id ?? null }),
 })
 
-function setup() {
+function setup(setupOptions: { principal?: GrantOptions["principal"] } = {}) {
   let clock = Date.parse("2026-06-01T00:00:00.000Z")
+  let signedIn = true
   const session = { userId: "u1", sessionId: "s1" }
   const store = createMemoryStore()
   const grants = createMemoryGrantStore()
   const handler = createRouteHandler({
     capabilities: [changePassword, rename, exportData, profile],
-    context: () => ({ principal: { authenticated: true, ...session }, ctx: {} }),
+    context: () => ({ principal: signedIn ? { authenticated: true, ...session } : { authenticated: false }, ctx: {} }),
     store,
-    grants: { store: grants, now: () => new Date(clock) },
+    grants: {
+      store: grants,
+      now: () => new Date(clock),
+      ...(setupOptions.principal ? { principal: setupOptions.principal } : {}),
+    },
   })
 
   const request = (path: string, init: { method?: string; actor?: string; headers?: object; body?: object } = {}) =>
@@ -76,10 +81,10 @@ function setup() {
     return ((await response.json()) as { ticket: string }).ticket
   }
 
-  const approve = async (scopes: string[], ttlMs?: number) => {
+  const approve = async (scopes: string[], ttlMs?: number, binding?: "user") => {
     const response = await request("/grants", {
       headers: { "route-ticket": await ticket("route.grant") },
-      body: { agent: { name: "Test agent" }, scopes, ...(ttlMs ? { ttlMs } : {}) },
+      body: { agent: { name: "Test agent" }, scopes, ...(ttlMs ? { ttlMs } : {}), ...(binding ? { binding } : {}) },
     })
     expect(response.status).toBe(201)
     return (await response.json()) as { token: string; grant: { id: string; expiresAt: string } }
@@ -99,6 +104,7 @@ function setup() {
     store,
     session,
     tick: (ms: number) => void (clock += ms),
+    signOut: () => void (signedIn = false),
   }
 }
 
@@ -270,9 +276,10 @@ describe("grant endpoints", () => {
         createdAt: "2026-06-01T00:00:00.000Z",
         expiresAt: grant.expiresAt,
         current: true,
+        binding: "session",
       },
     ])
-    expect(JSON.stringify(listed)).not.toMatch(/token|session/i)
+    expect(JSON.stringify(listed)).not.toMatch(/token|sessionId|"s1"/i)
     expect((await request("/grants", { actor: "agent" })).status).toBe(403)
 
     expect((await request(`/grants/${grant.id}`, { method: "DELETE" })).status).toBe(200)
@@ -295,5 +302,64 @@ describe("grant endpoints", () => {
       new Request(`${ORIGIN}/_route/grants`, { headers: { origin: ORIGIN, "route-actor": "user" } }),
     )) as Response
     expect(response.status).toBe(404)
+  })
+})
+
+describe("user-bound grants", () => {
+  it("are off unless the app says who a grant runs as", async () => {
+    const { request, ticket } = setup()
+    const response = await request("/grants", {
+      headers: { "route-ticket": await ticket("route.grant") },
+      body: { agent: { name: "Claude" }, scopes: ["account.*"], binding: "user" },
+    })
+    expect(response.status).toBe(400)
+    expect((await errorOf(response)).code).toBe("binding_unavailable")
+  })
+
+  it("run without the session, as the principal the app gives for the grant", async () => {
+    const seen: string[] = []
+    const { approve, act, asAgent, request, signOut } = setup({
+      principal: (grant) => {
+        seen.push(grant.userId)
+        return { authenticated: true, userId: grant.userId }
+      },
+    })
+    const { token, grant } = await approve(["account.*"], undefined, "user")
+    const listed = (await (await request("/grants")).json()) as { grants: { binding: string; current: boolean }[] }
+    expect(listed.grants).toMatchObject([{ binding: "user", current: false }])
+
+    signOut()
+    const response = await request("/query", { ...asAgent(token), body: { capability: "account.profile", input: {} } })
+    expect(await response.json()).toEqual({ status: "ok", output: { grant: grant.id } })
+    expect((await act("account.rename", { name: "Ada" }, asAgent(token))).status).toBe(200)
+    expect((await act("billing.export", {}, asAgent(token))).status).toBe(403)
+    expect(seen.every((id) => id === "u1")).toBe(true)
+
+    const discovered = (await (await request("/capabilities", asAgent(token))).json()) as {
+      capabilities: { id: string; available: boolean; granted?: boolean }[]
+    }
+    expect(discovered.capabilities.find((c) => c.id === "account.rename")).toMatchObject({
+      available: true,
+      granted: true,
+    })
+  })
+
+  it("end when the app no longer knows the user, or on revoke", async () => {
+    let known = true
+    const { approve, act, asAgent, request } = setup({
+      principal: (grant) => (known ? { authenticated: true, userId: grant.userId } : null),
+    })
+    const { token, grant } = await approve(["account.*"], undefined, "user")
+    known = false
+    expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
+    known = true
+    await request(`/grants/${grant.id}`, { method: "DELETE" })
+    expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
+  })
+
+  it("refuse a principal for another user than the grant's", async () => {
+    const { approve, act, asAgent } = setup({ principal: () => ({ authenticated: true, userId: "u2" }) })
+    const { token } = await approve(["account.*"], undefined, "user")
+    expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
   })
 })

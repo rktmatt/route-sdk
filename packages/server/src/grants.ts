@@ -9,6 +9,7 @@ import {
   TICKET_HEADER,
   type ActResponse,
   type Capability,
+  type Grant,
   type GrantStore,
   type GrantView,
   type Principal,
@@ -25,6 +26,14 @@ export interface GrantOptions {
   maxTtlMs?: number
   /** Clock, for tests. Defaults to the system clock. */
   now?: () => Date
+  /**
+   * Turns on user-bound grants (`binding: "user"`), for agents outside the page that hold no cookie, such as over
+   * MCP (docs/design/011). Returns the principal a call with that grant runs as, or null to refuse it, for example
+   * when the user was deleted. Without it, only session-bound grants exist.
+   */
+  principal?: (
+    grant: Grant,
+  ) => Omit<Principal, "actor" | "grant"> | null | Promise<Omit<Principal, "actor" | "grant"> | null>
 }
 
 export type Refusal = [number, ActResponse]
@@ -47,13 +56,22 @@ function randomToken(): string {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")
 }
 
+/** A grant without its token's hash, for app code. */
+function grantOnly(stored: StoredGrant): Grant {
+  const { tokenHash: _, ...grant } = stored
+  return grant
+}
+
 const TICKET_TTL_MS = 2 * 60 * 1000
 
 export interface GrantGate {
   /** An agent's call: the principal with its grant, or the refusal. Without `capability`, any valid grant will do. */
   admitAgent(request: Request, principal: Principal, capability?: string): Promise<{ principal: Principal } | Refusal>
-  /** For discovery: the scopes of the request's grant, or none. Never refuses. */
-  scopesOf(request: Request, principal: Principal): Promise<string[]>
+  /**
+   * For discovery: the scopes of the request's grant, or none, and the principal to evaluate as (a user-bound
+   * grant's own). Never refuses.
+   */
+  scopesOf(request: Request, principal: Principal): Promise<{ scopes: string[]; principal: Principal }>
   /** Whether a person's call needs a ticket: the same call by an agent would not run directly. */
   needsTicket(capability: Capability, principal: Principal): Promise<boolean>
   /** Use up the request's ticket for `capability`, or refuse. */
@@ -73,14 +91,25 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
   const defaultTtlMs = Math.min(options.defaultTtlMs ?? 8 * HOUR, maxTtlMs)
   const ttl = { defaultTtlMs, maxTtlMs }
 
-  /** The request's grant, if it holds a usable one. */
-  async function grantOf(request: Request, principal: Principal): Promise<StoredGrant | "missing" | "invalid"> {
+  /**
+   * The request's grant, if it holds a usable one, with the principal it runs as. A session-bound grant runs as the
+   * request's principal, which must be its session; a user-bound one as the principal the app gives for it.
+   */
+  async function grantOf(
+    request: Request,
+    principal: Principal,
+  ): Promise<{ grant: StoredGrant; principal: Principal } | "missing" | "invalid"> {
     const token = request.headers.get(GRANT_HEADER)
     if (!token) return "missing"
     const grant = await store.grantByToken(await sha256(token))
+    if (!grant || !isGrantActive(grant, now())) return "invalid"
+    if (grant.binding === "user") {
+      if (!options.principal) return "invalid"
+      const resolved = await options.principal(grantOnly(grant))
+      if (!resolved?.authenticated || resolved.userId !== grant.userId) return "invalid"
+      return { grant, principal: { ...resolved, actor: principal.actor } }
+    }
     if (
-      !grant ||
-      !isGrantActive(grant, now()) ||
       !principal.userId ||
       !principal.sessionId ||
       grant.userId !== principal.userId ||
@@ -88,7 +117,7 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     ) {
       return "invalid"
     }
-    return grant
+    return { grant, principal }
   }
 
   /**
@@ -107,16 +136,19 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     if (grant === "invalid") {
       return refuse(401, "grant_invalid", "This grant is unknown, expired or revoked.", { grant: ttl })
     }
-    if (capability !== undefined && !scopeMatches(grant.scopes, capability)) {
+    if (capability !== undefined && !scopeMatches(grant.grant.scopes, capability)) {
       return refuse(403, "grant_scope", `The grant doesn't cover "${capability}".`)
     }
-    return { principal: { ...principal, grant: { id: grant.id, agent: grant.agent.name, scopes: [...grant.scopes] } } }
+    const { id, agent, scopes } = grant.grant
+    return { principal: { ...grant.principal, grant: { id, agent: agent.name, scopes: [...scopes] } } }
   }
 
   /** For discovery: whether the request's grant covers each capability. Never refuses. */
-  async function scopesOf(request: Request, principal: Principal): Promise<string[]> {
+  async function scopesOf(request: Request, principal: Principal): Promise<{ scopes: string[]; principal: Principal }> {
     const grant = await grantOf(request, principal)
-    return typeof grant === "string" ? [] : grant.scopes
+    return typeof grant === "string"
+      ? { scopes: [], principal }
+      : { scopes: grant.grant.scopes, principal: grant.principal }
   }
 
   /** Whether a person's call needs a ticket: the same call by an agent would not run directly. */
@@ -155,7 +187,8 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     scopes: [...grant.scopes],
     createdAt: grant.createdAt,
     expiresAt: grant.expiresAt,
-    current: grant.sessionId === principal.sessionId,
+    current: grant.binding !== "user" && grant.sessionId === principal.sessionId,
+    binding: grant.binding ?? "session",
   })
 
   async function mint(request: Request, principal: Principal, body: unknown): Promise<[number, unknown]> {
@@ -165,7 +198,18 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     const refused = await takeTicket(request, principal, GRANT_CAPABILITY)
     if (refused) return refused
 
-    const { agent, scopes, ttlMs } = (body ?? {}) as { agent?: { name?: unknown }; scopes?: unknown; ttlMs?: unknown }
+    const { agent, scopes, ttlMs, binding } = (body ?? {}) as {
+      agent?: { name?: unknown }
+      scopes?: unknown
+      ttlMs?: unknown
+      binding?: unknown
+    }
+    if (binding !== undefined && binding !== "session" && binding !== "user") {
+      return refuse(400, "invalid_request", 'binding must be "session" or "user".')
+    }
+    if (binding === "user" && !options.principal) {
+      return refuse(400, "binding_unavailable", "User-bound grants are off: set grants.principal on the server.")
+    }
     const name = agent?.name
     if (typeof name !== "string" || !name.trim() || name.length > 80) {
       return refuse(400, "invalid_request", "agent.name must be 1 to 80 characters.")
@@ -196,6 +240,7 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
       id: `grant_${crypto.randomUUID()}`,
       userId: principal.userId,
       sessionId: principal.sessionId,
+      ...(binding === "user" ? { binding: "user" } : {}),
       agent: { name: name.trim() },
       scopes: [...new Set(scopes as string[])],
       createdAt: createdAt.toISOString(),

@@ -228,14 +228,16 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const actor = readActor(request) ?? "agent"
     const q = url.searchParams.get("q")?.toLowerCase().trim()
     const { principal: base } = await resolveContext(request)
-    const principal: Principal = { ...base, actor }
-    const scopes =
-      gate && actor === "agent"
-        ? await gate.scopesOf(request, principal).catch((error: unknown) => {
-            console.error("Route SDK: the grant store failed.", error)
-            return []
-          })
-        : undefined
+    let principal: Principal = { ...base, actor }
+    let scopes: string[] | undefined
+    if (gate && actor === "agent") {
+      const held = await gate.scopesOf(request, principal).catch((error: unknown) => {
+        console.error("Route SDK: the grant store failed.", error)
+        return { scopes: [], principal }
+      })
+      scopes = held.scopes
+      principal = held.principal
+    }
 
     const entries: DiscoverEntry[] = []
     for (const capability of byId.values()) {
@@ -344,10 +346,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     }
 
     const { principal: base } = await resolveContext(request)
-    const principal: Principal = { ...base, actor: audience }
+    let principal: Principal = { ...base, actor: audience }
     if (gate && audience === "agent") {
       const admitted = await guarded(() => gate.admitAgent(request, principal))
       if (isRefusal(admitted)) return json(admitted[1], admitted[0])
+      principal = admitted.principal
     }
     let owner: { exists: boolean; owner?: string }
     try {
