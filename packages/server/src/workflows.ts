@@ -46,7 +46,8 @@ const stepOf = (key: string | undefined, suffix: string): number | undefined => 
 function fold(state: WorkflowState, event: ProjectedEvent, first: boolean): WorkflowState {
   const next: WorkflowState = { ...state, results: { ...state.results }, open: [...state.open] }
   if (first) {
-    const owner = event.actor.id ?? event.actor.onBehalfOf
+    // An agent's id names its grant; the workflow belongs to the user it acted for.
+    const owner = event.actor.kind === "agent" ? event.actor.onBehalfOf : event.actor.id
     if (owner) next.owner = owner
   }
   switch (event.type) {
@@ -86,8 +87,13 @@ function fold(state: WorkflowState, event: ProjectedEvent, first: boolean): Work
 
 /** Who did it, as an event records it. An agent has no id of its own yet: record whose session it used. */
 export function actorOf(principal: Principal): EventActor {
-  if (principal.actor === "agent")
-    return { kind: "agent", ...(principal.userId ? { onBehalfOf: principal.userId } : {}) }
+  if (principal.actor === "agent") {
+    return {
+      kind: "agent",
+      ...(principal.grant ? { id: principal.grant.id } : {}),
+      ...(principal.userId ? { onBehalfOf: principal.userId } : {}),
+    }
+  }
   return { kind: principal.actor, ...(principal.userId ? { id: principal.userId } : {}) }
 }
 
