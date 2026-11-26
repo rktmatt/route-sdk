@@ -32,7 +32,8 @@ export function actorFromSource(source: string | undefined): ActorKind {
 export type { LiveQuery } from "./live.ts"
 export { defaultGrantPrompt, type GrantDecision, type GrantPrompt, type GrantRequest } from "./grants.ts"
 export type { GrantView }
-export type { WorkflowHandle, WorkflowState } from "./workflows.ts"
+export type { WorkflowHandle } from "./workflows.ts"
+export type { WorkflowState } from "@route-sdk/core"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 const GRANT_CODES = new Set(["grant_required", "grant_invalid", "grant_scope"])

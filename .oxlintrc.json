@@ -38,6 +38,12 @@
     "unicorn/consistent-function-scoping": "off",
     "vitest/require-mock-type-parameters": "off",
     "eslint/no-underscore-dangle": "off",
+    "vitest/no-standalone-expect": [
+      "error",
+      {
+        "additionalTestBlockFunctions": ["defineTest"]
+      }
+    ],
     "vitest/valid-expect": [
       "error",
       {

@@ -22,6 +22,7 @@ export interface MemoryStoreOptions {
 }
 
 export interface MemoryStore extends ExecutionStore {
+  readonly simulation: true
   /** Forget every workflow. Subscriptions stay open. */
   clear(): void
 }
@@ -56,6 +57,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
 
   return {
     contract: STORE_CONTRACT,
+    // Lost on restart and never shared: it can only hold development data.
+    simulation: true,
 
     async append(workflowId, events: PendingEvent[]) {
       for (const pending of events) {

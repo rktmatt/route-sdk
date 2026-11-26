@@ -122,6 +122,8 @@ Status, 2026-11-26: done, see [008](./008-delegation-grants.md). Tickets apply w
 4. Replay: run a recorded workflow again from its events.
 5. Port the example app's scenario tests to it.
 
+Status, 2026-11-26: done on `feat/test`. `createRouteTest(options)` returns the `defineTest` of 001 §10, a vitest `test` with `agent`, `user`, `store`, `replay` and `harness` fixtures; `createRouteHarness` is the same without vitest. Stores mark themselves `simulation: true` (store-memory does). The matchers search each event's `data` only. Replay re-makes the calls the agent and the person made, not a workflow's own steps, and needs the secrets the recording left out. The example's ported scenarios are the live demo's, at the server: its component tests already covered the UI and stay as they are.
+
 ### Step 11 — Execution inspector
 
 1. A local inspector that runs against any `ExecutionStore`: a workflow list, a timeline per workflow, projections per audience, and replay from a checkpoint.

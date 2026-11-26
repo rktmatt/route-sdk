@@ -115,6 +115,13 @@ why. Ask up front with `connect({ scopes: ["account.*"] })` if you know what you
 - **Never answer the dialog yourself**, never call `/_route/tickets` or `/_route/grants`, and
   never send `route-actor: user`. Those are the user's, and the app records them.
 
+## Testing an app you are building
+
+To prove what agents may do in an app whose code you have, prefer `@route-sdk/test` over a
+browser: `createRouteTest({ capabilities, ctx })` runs each scenario through the real handler,
+with a simulated user and `toContainValue` to show secrets never reach the agent's history. Use
+the browser for what only the page shows (forms, redaction in the DOM).
+
 ## Report
 
 Say which capabilities you used and how each ended (`ok`, `handoff`, `error`). In a dev

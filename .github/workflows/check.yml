@@ -33,5 +33,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Packages, examples and tests import each other's dist: build before checking.
+      - run: pnpm build
       - run: pnpm check
       - run: pnpm lint:pkg

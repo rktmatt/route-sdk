@@ -25,6 +25,11 @@ export interface ReadOptions {
 export interface ExecutionStore {
   readonly contract: typeof STORE_CONTRACT
   /**
+   * Set by stores that only ever hold fake data, such as `store-memory`. `@route-sdk/test` simulates a user only over
+   * such a store. Never set it on a store that holds real people's history.
+   */
+  readonly simulation?: boolean
+  /**
    * Append atomically. Assigns `id`, `at` and gapless `seq` values. An event whose `idempotencyKey` is already
    * in the workflow is not appended again: the existing event is returned in its place.
    */

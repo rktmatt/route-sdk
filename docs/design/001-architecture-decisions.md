@@ -287,6 +287,8 @@ defineTest("compromised password", async ({ agent, user, store }) => {
 })
 ```
 
+Implemented by `@route-sdk/test` (003 Step 10): `createRouteTest(options)` returns this `defineTest`.
+
 ---
 
 ## 11. Coexistence with non-adopting sites (Q10)

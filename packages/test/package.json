@@ -1,0 +1,35 @@
+{
+  "name": "@route-sdk/test",
+  "version": "0.0.0",
+  "description": "Test what agents can do in a Route SDK app: simulated users, privacy matchers and replay.",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": true,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/core": "workspace:*",
+    "@route-sdk/server": "workspace:*",
+    "@route-sdk/store-memory": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "vitest": ">=5"
+  }
+}
