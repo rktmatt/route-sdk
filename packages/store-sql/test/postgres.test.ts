@@ -1,8 +1,14 @@
 import { createEvent } from "@route-sdk/core"
-import { runStoreConformance } from "@route-sdk/store-conformance"
+import { runGrantStoreConformance, runStoreConformance } from "@route-sdk/store-conformance"
 import postgres from "postgres"
 import { afterAll, describe, expect, it, vi } from "vitest"
-import { createPostgresStore, migrate, SCHEMA_VERSION, type PostgresStore } from "../src/index.ts"
+import {
+  createPostgresGrantStore,
+  createPostgresStore,
+  migrate,
+  SCHEMA_VERSION,
+  type PostgresStore,
+} from "../src/index.ts"
 
 /** Set in CI by the Postgres service container. Without it these tests are skipped. */
 const url = process.env.ROUTE_SDK_POSTGRES_URL
@@ -27,6 +33,7 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
     create: () => createPostgresStore(sql),
     dispose: (store) => (store as PostgresStore).close(),
   })
+  runGrantStoreConformance("store-sql", { create: () => createPostgresGrantStore(sql) })
 
   describe("store-sql", () => {
     it("keeps seq gapless when instances append at the same time", async () => {
@@ -66,13 +73,15 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
       const prefix = `t${Date.now().toString(36)}_`
       await Promise.all([migrate(sql, { prefix }), migrate(sql, { prefix }), migrate(sql, { prefix })])
       const rows = await sql<{ version: number }[]>`select version from ${sql(`${prefix}migrations`)}`
-      expect(rows.map((r) => r.version)).toEqual([SCHEMA_VERSION])
+      expect(rows.map((r) => r.version).toSorted((a, b) => a - b)).toEqual(Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1))
 
       const store = createPostgresStore(sql, { prefix, migrate: false })
       const id = workflow()
       expect((await store.append(id, [draft(id)]))[0]?.seq).toBe(1)
       await sql.unsafe(
-        ["checkpoints", "events", "workflows", "migrations"].map((t) => `drop table ${prefix}${t};`).join(""),
+        ["checkpoints", "events", "workflows", "grants", "tickets", "migrations"]
+          .map((t) => `drop table ${prefix}${t};`)
+          .join(""),
       )
     })
   })

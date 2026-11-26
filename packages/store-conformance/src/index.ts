@@ -10,6 +10,8 @@ import {
 import { describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 
+export { runGrantStoreConformance, type GrantConformanceOptions } from "./grants.ts"
+
 const profile = defineAction({
   id: "conformance.update-profile",
   description: "Conformance fixture.",

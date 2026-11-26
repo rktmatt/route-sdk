@@ -8,6 +8,8 @@ export interface Tables {
   migrations: string
   /** The `NOTIFY` channel appends are announced on. */
   channel: string
+  grants: string
+  tickets: string
 }
 
 const NAME = /^[a-z_][a-z0-9_]{0,40}$/
@@ -22,6 +24,8 @@ export function tablesFor(prefix: string): Tables {
     checkpoints: `${prefix}checkpoints`,
     migrations: `${prefix}migrations`,
     channel: `${prefix}events`,
+    grants: `${prefix}grants`,
+    tickets: `${prefix}tickets`,
   }
 }
 
@@ -59,6 +63,27 @@ const MIGRATIONS: readonly string[] = [
     id bigserial primary key
   );
   create index {p}checkpoints_latest on {p}checkpoints (workflow_id, seq desc, id desc);
+  `,
+  `
+  create table {p}grants (
+    token_hash text primary key,
+    id text not null unique,
+    user_id text not null,
+    session_id text not null,
+    agent jsonb not null,
+    scopes text[] not null,
+    created_at timestamptz not null,
+    expires_at timestamptz not null,
+    revoked_at timestamptz
+  );
+  create index {p}grants_user on {p}grants (user_id, created_at);
+  create table {p}tickets (
+    hash text primary key,
+    session_id text not null,
+    capability text not null,
+    expires_at timestamptz not null
+  );
+  create index {p}tickets_expiry on {p}tickets (expires_at);
   `,
 ]
 

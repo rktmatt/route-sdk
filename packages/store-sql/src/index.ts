@@ -14,6 +14,7 @@ import type postgres from "postgres"
 import type { Sql } from "postgres"
 import { migrate, tablesFor } from "./migrations.ts"
 
+export { createPostgresGrantStore, type PostgresGrantStoreOptions } from "./grants.ts"
 export { migrate, SCHEMA_VERSION } from "./migrations.ts"
 
 export interface PostgresStoreOptions {

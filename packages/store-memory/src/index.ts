@@ -131,3 +131,5 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     },
   }
 }
+
+export { createMemoryGrantStore, type MemoryGrantStore } from "./grants.ts"
