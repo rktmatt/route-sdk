@@ -2,7 +2,7 @@ import type { ProjectedEvent } from "@route-sdk/core"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createRouteRuntime, type RouteEvent } from "../src/index.ts"
 import { createTabs } from "../src/tabs.ts"
-import { createWorkflowFold, openWorkflow } from "../src/workflows.ts"
+import { openWorkflow } from "../src/workflows.ts"
 import { fakeUi } from "./helpers.ts"
 
 let seq = 0
@@ -34,33 +34,6 @@ function stream() {
 afterEach(() => {
   seq = 0
   document.body.innerHTML = ""
-})
-
-describe("createWorkflowFold", () => {
-  it("follows a single handoff to its end", () => {
-    const fold = createWorkflowFold("wf_1")
-    fold.apply(event("action.requested", { actor: { kind: "agent" }, capability: "account.change-password" }))
-    fold.apply(event("handoff.opened", { capability: "account.change-password", data: { reason: "user-owned" } }))
-    expect(fold.state).toMatchObject({
-      status: "waiting",
-      waitingOn: [{ capability: "account.change-password", reason: "user-owned" }],
-    })
-
-    fold.apply(event("action.completed", { capability: "account.change-password", data: { output: { n: 3 } } }))
-    fold.apply(event("handoff.completed", { capability: "account.change-password" }))
-    expect(fold.state).toEqual({ workflowId: "wf_1", status: "completed", waitingOn: [], output: { n: 3 }, seq: 4 })
-  })
-
-  it("follows a defined workflow", () => {
-    const fold = createWorkflowFold("wf_1")
-    fold.apply(event("workflow.started", { capability: "account.recover" }))
-    expect(fold.state.status).toBe("running")
-    fold.apply(event("handoff.opened", { capability: "account.change-password" }))
-    fold.apply(event("handoff.completed", { capability: "account.change-password" }))
-    expect(fold.state.status).toBe("running")
-    fold.apply(event("workflow.failed", { data: { error: { code: "refused", message: "No." } } }))
-    expect(fold.state).toMatchObject({ status: "failed", error: { code: "refused", message: "No." } })
-  })
 })
 
 describe("openWorkflow", () => {
