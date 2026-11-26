@@ -41,6 +41,11 @@ export interface ModuleOptions {
    * Only a boolean: functions can't go through runtime config. For a custom `allow`, use `@route-sdk/vue` directly.
    */
   webmcp: boolean
+  /**
+   * Serve the execution inspector at `<basePath>/inspector` and add a Nuxt DevTools tab for it. Under `nuxt dev`
+   * only, and only to this machine: a production build never contains it.
+   */
+  inspector: boolean
 }
 
 const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
@@ -57,6 +62,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     allowedOrigins: [],
     exposeOnWindow: false,
     webmcp: false,
+    inspector: true,
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
@@ -127,6 +133,22 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       getContents: () =>
         `export default ${JSON.stringify({ basePath: options.basePath, allowedOrigins: options.allowedOrigins })}\n`,
     })
+
+    const inspectorPath = `${options.basePath}/inspector`
+    if (nuxt.options.dev && options.inspector) {
+      // Before the route handler, which answers everything under basePath.
+      addServerHandler({ middleware: true, handler: resolver.resolve("./runtime/server/inspector") })
+      // A hook of @nuxt/devtools, typed only when its kit is installed.
+      const hook = nuxt.hook as unknown as (name: string, run: (tabs: unknown[]) => void) => void
+      hook("devtools:customTabs", (tabs) => {
+        tabs.push({
+          name: "route-sdk",
+          title: "Route SDK",
+          icon: "carbon:flow-data",
+          view: { type: "iframe", src: inspectorPath },
+        })
+      })
+    }
 
     addServerHandler({ middleware: true, handler: resolver.resolve("./runtime/server/handler") })
 

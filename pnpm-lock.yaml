@@ -579,6 +579,9 @@ importers:
       '@route-sdk/core':
         specifier: workspace:*
         version: link:../core
+      '@route-sdk/inspector':
+        specifier: workspace:*
+        version: link:../inspector
       '@route-sdk/server':
         specifier: workspace:*
         version: link:../server
