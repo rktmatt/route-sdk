@@ -30,8 +30,12 @@ export interface Surface {
 export interface Principal {
   authenticated: boolean
   userId?: string
+  /** The session the call came from. Delegation grants are bound to it (docs/design/008). */
+  sessionId?: string
   /** Who is making this call. */
   actor: ActorKind
+  /** For an agent call with grants on: the grant it holds. A grant never adds a permission. */
+  grant?: { id: string; agent: string; scopes: string[] }
 }
 
 /**
