@@ -19,3 +19,10 @@ declare module "#route-sdk/store" {
   const store: ExecutionStore | undefined
   export default store
 }
+
+declare module "#route-sdk/grants" {
+  import type { GrantStore } from "@route-sdk/core"
+  import type { GrantOptions } from "@route-sdk/server"
+  const grants: GrantStore | GrantOptions | undefined
+  export default grants
+}

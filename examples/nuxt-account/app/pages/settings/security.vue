@@ -9,5 +9,6 @@ const home = useAppConfig().demoHome
       <h1 id="password" class="mb-6 text-2xl font-semibold">Change password</h1>
       <PasswordChangeForm />
     </AgentSurface>
+    <ConnectedAgents class="mt-12" />
   </UContainer>
 </template>

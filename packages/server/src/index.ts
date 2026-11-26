@@ -18,9 +18,11 @@ import {
   type Manifest,
   type Principal,
   type StandardSchemaV1,
+  scopeMatches,
 } from "@route-sdk/core"
 
 import { createMemoryEventBus, type EventBus } from "./events.ts"
+import { createGrantGate, type GrantGate, type GrantOptions, type Refusal } from "./grants.ts"
 import { sseStream } from "./sse.ts"
 import { actorOf, createWorkflowEngine, StoreError } from "./workflows.ts"
 
@@ -31,6 +33,7 @@ export { ACTOR_HEADER, DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
 export { createMemoryEventBus, type EventBus, type ServerEvent } from "./events.ts"
 export { sseStream, type SseOptions, type SseSink } from "./sse.ts"
+export type { GrantOptions } from "./grants.ts"
 
 export interface ResolvedContext<Context = unknown> {
   principal: Omit<Principal, "actor">
@@ -58,6 +61,11 @@ export interface RouteHandlerOptions<Context = unknown> {
    * Secret input fields are removed before the store sees them.
    */
   store?: ExecutionStore
+  /**
+   * Delegation grants (docs/design/008). With them, an agent call needs a grant the person approved, and a person's
+   * call that an agent couldn't make needs a one-time ticket. `context` must return `principal.sessionId`.
+   */
+  grants?: GrantOptions
 }
 
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
@@ -71,6 +79,8 @@ const json = (body: unknown, status = 200, headers?: HeadersInit): Response => {
   if (!merged.has("cache-control")) merged.set("cache-control", "no-store")
   return Response.json(body, { status, headers: merged })
 }
+
+const isRefusal = (value: unknown): value is Refusal => Array.isArray(value)
 
 const fail = (status: number, code: string, message: string, extra?: object): Response =>
   json({ status: "error", error: { code, message, ...extra } } satisfies ActResponse, status)
@@ -131,6 +141,9 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  * - POST {base}/query                           run a query
  * - GET  {base}/live/{capability}?input=         stream a live query (SSE)
  * - GET  {base}/workflows/{id}/events?after=     stream a workflow's events (SSE, needs a store)
+ * - POST {base}/tickets                          a one-time ticket for a person's call (needs grants)
+ * - GET  {base}/grants, POST {base}/grants       list or approve delegation grants (needs grants)
+ * - DELETE {base}/grants/{id}                    revoke a grant (needs grants)
  */
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
@@ -149,6 +162,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           options.idempotency?.maxEntries ?? 10_000,
         )
 
+  const gate: GrantGate | undefined = options.grants ? createGrantGate(options.grants, byId) : undefined
   const events = options.events ?? createMemoryEventBus()
   const store = options.store
   if (store) assertStoreContract(store)
@@ -166,6 +180,34 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     return value === "user" || value === "agent" ? value : undefined
   }
 
+  /** Run a grant check; a failing grant store refuses the call rather than letting it through. */
+  async function guarded<T>(check: () => Promise<T>): Promise<T | Refusal> {
+    try {
+      return await check()
+    } catch (error) {
+      console.error("Route SDK: the grant store failed.", error)
+      return [
+        503,
+        { status: "error", error: { code: "grant_store_unavailable", message: "Could not check the grant." } },
+      ]
+    }
+  }
+
+  /** For a call with grants on: the principal to run as, or the refusal. */
+  async function admitCaller(
+    request: Request,
+    principal: Principal,
+    capability: Capability,
+  ): Promise<{ principal: Principal } | Refusal> {
+    if (!gate) return { principal }
+    if (principal.actor === "agent") return guarded(() => gate.admitAgent(request, principal, capability.id))
+    if (capability.kind !== "action") return { principal }
+    const refused = await guarded(async () =>
+      (await gate.needsTicket(capability, principal)) ? gate.takeTicket(request, principal, capability.id) : undefined,
+    )
+    return refused ?? { principal }
+  }
+
   const sameOrigin = (request: Request, url: URL): boolean => {
     const origin = request.headers.get("origin")
     if (origin) return origin === url.origin || (options.allowedOrigins?.includes(origin) ?? false)
@@ -178,13 +220,21 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const q = url.searchParams.get("q")?.toLowerCase().trim()
     const { principal: base } = await resolveContext(request)
     const principal: Principal = { ...base, actor }
+    const scopes =
+      gate && actor === "agent"
+        ? await gate.scopesOf(request, principal).catch((error: unknown) => {
+            console.error("Route SDK: the grant store failed.", error)
+            return []
+          })
+        : undefined
 
     const entries: DiscoverEntry[] = []
     for (const capability of byId.values()) {
       if (capability.owner === "system") continue
       if (q && !`${capability.id} ${capability.description}`.toLowerCase().includes(q)) continue
       const decision = await authorize(capability, principal)
-      const entry = toManifestEntry(capability)
+      const entry: DiscoverEntry = { ...toManifestEntry(capability), available: false }
+      if (scopes) entry.granted = scopeMatches(scopes, capability.id)
       entries.push(
         decision.type === "forbidden"
           ? { ...entry, available: false, reason: decision.reason }
@@ -284,7 +334,12 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return fail(400, "invalid_after", "after must be a non-negative integer.")
     }
 
-    const { principal } = await resolveContext(request)
+    const { principal: base } = await resolveContext(request)
+    const principal: Principal = { ...base, actor: audience }
+    if (gate && audience === "agent") {
+      const admitted = await guarded(() => gate.admitAgent(request, principal))
+      if (isRefusal(admitted)) return json(admitted[1], admitted[0])
+    }
     let owner: { exists: boolean; owner?: string }
     try {
       owner = await engine.ownerOf(id)
@@ -338,7 +393,10 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     // Resolved again on every run: the request's session may have ended since the stream opened.
     const evaluateNow = async (): Promise<[number, ActResponse]> => {
       const { principal: base, ctx } = await resolveContext(request)
-      return evaluate(capability, { ...base, actor }, ctx, input)
+      // Checked on every run: the grant may have expired or been revoked since the stream opened.
+      const admitted = await admitCaller(request, { ...base, actor }, capability)
+      if (isRefusal(admitted)) return admitted
+      return evaluate(capability, admitted.principal, ctx, input)
     }
 
     const [status, first] = await evaluateNow()
@@ -376,7 +434,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
               } else {
                 sink.send("error", response)
                 // Lost the right to read it, or must now hand off: this stream is over.
-                if (code === 403 || code === 202) return sink.close()
+                if (code === 401 || code === 403 || code === 202) return sink.close()
               }
             } while (dirty)
           } finally {
@@ -421,7 +479,9 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     }
 
     const { principal: base, ctx } = await resolveContext(request)
-    const principal: Principal = { ...base, actor }
+    const caller = await admitCaller(request, { ...base, actor }, capability)
+    if (isRefusal(caller)) return json(caller[1], caller[0])
+    const principal = caller.principal
 
     const recording =
       store && kind === "action"
@@ -538,6 +598,49 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     return json(response, status, headers)
   }
 
+  async function grantRoute(request: Request, url: URL, route: string): Promise<Response> {
+    if (!gate) return fail(404, "not_found", "Delegation grants are off: pass `grants` to createRouteHandler.")
+    if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
+    const actor = readActor(request)
+    if (!actor) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
+    const { principal: base } = await resolveContext(request)
+    const principal: Principal = { ...base, actor }
+
+    const id = route.startsWith("/grants/") ? decodeURIComponent(route.slice("/grants/".length)) : undefined
+    const method = request.method
+    const allowed = id !== undefined ? "DELETE" : route === "/tickets" ? "POST" : method === "GET" ? "GET" : "POST"
+    if (method !== allowed && !(route === "/grants" && (method === "GET" || method === "POST"))) {
+      return fail(405, "method_not_allowed", `Use ${route === "/grants" ? "GET or POST" : allowed}.`)
+    }
+    // Only the person approves, lists, or asks for tickets. Anyone may give power back.
+    if (method !== "DELETE" && actor !== "user") {
+      return fail(403, "user_only", "Only the person can do this, never an agent.")
+    }
+
+    let body: unknown
+    if (method === "POST") {
+      if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+        return fail(415, "unsupported_media_type", "Expected application/json.")
+      }
+      try {
+        body = await request.json()
+      } catch {
+        return fail(400, "invalid_json", "Request body is not valid JSON.")
+      }
+    }
+
+    const result = await guarded((): Promise<[number, unknown]> =>
+      id !== undefined
+        ? gate.revoke(principal, id)
+        : route === "/tickets"
+          ? gate.issueTicket(principal, body)
+          : method === "GET"
+            ? gate.list(principal)
+            : gate.mint(request, principal, body),
+    )
+    return json(result[1], result[0])
+  }
+
   const handler = (async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url)
     if (!handler.matches(url.pathname)) return undefined
@@ -557,6 +660,9 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       return request.method === "POST"
         ? run(request, url, route === "/act" ? "action" : "query")
         : fail(405, "method_not_allowed", "Use POST.")
+    }
+    if (route === "/tickets" || route === "/grants" || route.startsWith("/grants/")) {
+      return grantRoute(request, url, route)
     }
     const workflowRoute = /^\/workflows\/([^/]+)\/events$/.exec(route)
     if (workflowRoute?.[1]) {

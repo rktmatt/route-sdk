@@ -1,16 +1,22 @@
 import {
   ACTOR_HEADER,
   DEFAULT_BASE_PATH,
+  GRANT_CAPABILITY,
+  GRANT_HEADER,
   MANIFEST_PATH,
+  scopeMatches,
+  TICKET_HEADER,
   type ActorKind,
   type ActResponse,
   type DiscoverEntry,
   type DiscoverResponse,
+  type GrantView,
   type Manifest,
   type ProjectedEvent,
   type Surface,
 } from "@route-sdk/core"
 import { createAgent, type AgentComponent, type AgentStep } from "@ui-sdk/core/agent"
+import { defaultGrantPrompt, grantRequest, grantStorage, type GrantPrompt, type HeldGrant } from "./grants.ts"
 import { openLiveQuery, type LiveQuery } from "./live.ts"
 import { createTabs, type Tabs } from "./tabs.ts"
 import { openWorkflow, type WorkflowHandle } from "./workflows.ts"
@@ -24,8 +30,18 @@ export function actorFromSource(source: string | undefined): ActorKind {
   return source === "agent" ? "agent" : "user"
 }
 export type { LiveQuery } from "./live.ts"
+export { defaultGrantPrompt, type GrantDecision, type GrantPrompt, type GrantRequest } from "./grants.ts"
+export type { GrantView }
 export type { WorkflowHandle, WorkflowState } from "./workflows.ts"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
+
+const GRANT_CODES = new Set(["grant_required", "grant_invalid", "grant_scope"])
+const GRANT_DENIED: ActResponse = {
+  status: "error",
+  error: { code: "grant_denied", message: "The person didn't approve this agent for this capability." },
+}
+const errorCode = (response: ActResponse): string | undefined =>
+  response.status === "error" ? response.error.code : undefined
 
 export type UiAgent = ReturnType<typeof createAgent>
 type UiActResult = Awaited<ReturnType<UiAgent["act"]>>
@@ -61,6 +77,13 @@ export interface RouteRuntimeOptions {
    * Off by default.
    */
   webmcp?: boolean | WebMcpOptions
+  /**
+   * Asks the person to approve an agent, when the server has delegation grants on. Defaults to a built-in dialog
+   * drawn inside `data-agent-confirm`. Resolve with null when they refuse.
+   */
+  connect?: GrantPrompt
+  /** The agent's name when it asks for a grant without giving one. Defaults to `"Browser agent"`. */
+  agentName?: string
 }
 
 /**
@@ -81,12 +104,16 @@ export type RouteEvent =
   /** With `workflowId`, it came from the workflow's stream, with the agent's view of the output. */
   | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown; workflowId?: string }
   | { type: "action.failed"; capability: string; actor: ActorKind; code: string; workflowId?: string }
+  /** The person approved a delegation grant. */
+  | { type: "grant.approved"; grant: GrantView }
+  /** The person refused one. */
+  | { type: "grant.denied"; scopes: string[] }
   | AgentCall
 
 /** One call an agent made through the bridge. Records what it touched, never what it typed. */
 export interface AgentCall {
   type: "agent.called"
-  method: "manifest" | "discover" | "open" | "snapshot" | "act" | "query" | "resume"
+  method: "manifest" | "discover" | "open" | "snapshot" | "act" | "query" | "resume" | "connect" | "disconnect"
   /** Capability id, search text, or the refs of UI steps. */
   target?: string
   /** `ok`, `handoff`, `error`, or for UI steps `ok`, `ignored` (a change was canceled) or `failed`. */
@@ -137,6 +164,13 @@ export interface RouteAgent {
    * reload or on another device with the owner's session.
    */
   resume(input: { workflowId: string }): Promise<WorkflowHandle>
+  /**
+   * Ask the person for a delegation grant: some capabilities (ids or globs like `account.*`), for a while. Resolves
+   * with the grant, or null if they refused. `act` and `query` ask by themselves when the server wants a grant.
+   */
+  connect(input: { name?: string; scopes: string[]; ttlMs?: number }): Promise<GrantView | null>
+  /** Give the grant back. */
+  disconnect(): Promise<void>
   /** UI SDK value changes on the page. */
   subscribe: UiAgent["subscribe"]
   /** Capability lifecycle events on the page. */
@@ -165,6 +199,12 @@ export interface RouteRuntime {
   takeDraft(capability: string): Record<string, unknown> | undefined
   /** Called when a draft arrives for a surface that is already on the page. */
   onDraft(listener: (capability: string) => void): () => void
+  /** The person's delegation grants, for a "connected agents" settings section. */
+  grants: {
+    /** Active grants in every session of this user. */
+    list(): Promise<GrantView[]>
+    revoke(id: string): Promise<boolean>
+  }
 }
 
 export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRuntime {
@@ -188,6 +228,34 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   let tabs: Tabs | undefined
   const draftListeners = new Set<(capability: string) => void>()
   let manifestPromise: Promise<Manifest> | undefined
+  const agentName = options.agentName ?? "Browser agent"
+  const storage = grantStorage(basePath)
+  let held: HeldGrant | undefined
+  let heldLoaded = false
+  const heldGrant = (): HeldGrant | undefined => {
+    if (!heldLoaded) {
+      heldLoaded = true
+      held = storage.read()
+    }
+    return held
+  }
+  const setHeld = (next: HeldGrant | undefined) => {
+    held = next
+    heldLoaded = true
+    storage.write(next)
+  }
+  // Another tab approved or dropped the grant.
+  storage.onChange((next) => {
+    held = next
+    heldLoaded = true
+  })
+  // The expiries the server allows, learned from its last grant refusal.
+  let ttl = { defaultTtlMs: 8 * 60 * 60 * 1000, maxTtlMs: 30 * 24 * 60 * 60 * 1000 }
+  let connecting: Promise<GrantView | null> | undefined
+  const agentHeaders = (): Record<string, string> => {
+    const grant = heldGrant()
+    return grant ? { [GRANT_HEADER]: grant.token } : {}
+  }
 
   const emit = (event: RouteEvent): void => {
     for (const listener of listeners) listener(event)
@@ -201,6 +269,120 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     }
   }
 
+  /** A one-time ticket for a person's call, from app code. Never offered to the agent. */
+  async function takeTicket(capability: string): Promise<string | undefined> {
+    try {
+      const response = await fetchImpl(`${basePath}/tickets`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", [ACTOR_HEADER]: "user" },
+        body: JSON.stringify({ capability }),
+      })
+      return (await readJson<{ ticket?: string }>(response))?.ticket
+    } catch {
+      return undefined
+    }
+  }
+
+  /** After a grant refusal: ask the person for a grant that covers `capability`. */
+  async function grantFor(capability: string, refusal: ActResponse): Promise<boolean> {
+    if (refusal.status !== "error") return false
+    if (refusal.error.grant) ttl = refusal.error.grant
+    const before = heldGrant()?.grant.scopes ?? []
+    if (refusal.error.code === "grant_invalid") setHeld(undefined)
+    // Another call may already be asking: wait for it, and ask again only if it didn't cover this one.
+    if (connecting) {
+      const granted = await connecting.catch(() => null)
+      if (granted && scopeMatches(granted.scopes, capability)) return true
+    }
+    try {
+      const granted = await connect({ name: agentName, scopes: [...new Set([...before, capability])] })
+      return granted !== null && scopeMatches(granted.scopes, capability)
+    } catch {
+      return false
+    }
+  }
+
+  function connect(input: { name?: string; scopes: string[]; ttlMs?: number }): Promise<GrantView | null> {
+    const run = async (): Promise<GrantView | null> => {
+      let known: Manifest | undefined
+      try {
+        known = await manifest()
+      } catch {
+        // Ask anyway, without capability names.
+      }
+      const name = input.name ?? agentName
+      const asked = input.ttlMs ? { ...ttl, defaultTtlMs: Math.min(input.ttlMs, ttl.maxTtlMs) } : ttl
+      const prompt = options.connect ?? (typeof document === "undefined" ? undefined : defaultGrantPrompt)
+      const decision = prompt ? await prompt(grantRequest(name, input.scopes, known, asked)) : null
+      if (!decision?.scopes.length) {
+        emit({ type: "grant.denied", scopes: [...input.scopes] })
+        return null
+      }
+
+      const ticket = await takeTicket(GRANT_CAPABILITY)
+      const response = await fetchImpl(`${basePath}/grants`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          [ACTOR_HEADER]: "user",
+          ...(ticket ? { [TICKET_HEADER]: ticket } : {}),
+        },
+        body: JSON.stringify({ agent: { name }, scopes: decision.scopes, ttlMs: decision.ttlMs }),
+      })
+      const body = await readJson<HeldGrant | { status: "error"; error: { message: string } }>(response)
+      if (!response.ok || !body || !("token" in body)) {
+        throw new Error(
+          body && "error" in body ? body.error.message : `Could not approve the agent (HTTP ${response.status}).`,
+        )
+      }
+      setHeld(body)
+      emit({ type: "grant.approved", grant: body.grant })
+      return body.grant
+    }
+    const pending = run()
+    connecting = pending
+    void pending
+      .finally(() => {
+        if (connecting === pending) connecting = undefined
+      })
+      .catch(() => {})
+    return pending
+  }
+
+  async function disconnect(): Promise<void> {
+    const grant = heldGrant()
+    if (!grant) return
+    setHeld(undefined)
+    await fetchImpl(`${basePath}/grants/${encodeURIComponent(grant.grant.id)}`, {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { [ACTOR_HEADER]: "agent", [GRANT_HEADER]: grant.token },
+    }).catch(() => {})
+  }
+
+  const grants: RouteRuntime["grants"] = {
+    async list() {
+      const response = await fetchImpl(`${basePath}/grants`, {
+        credentials: "same-origin",
+        headers: { [ACTOR_HEADER]: "user" },
+      })
+      const body = await readJson<{ grants: GrantView[] }>(response)
+      if (!response.ok || !body) throw new Error(`Could not list grants (HTTP ${response.status}).`)
+      return body.grants
+    },
+    async revoke(id) {
+      const response = await fetchImpl(`${basePath}/grants/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { [ACTOR_HEADER]: "user" },
+      })
+      if (response.ok && heldGrant()?.grant.id === id) setHeld(undefined)
+      return response.ok
+    },
+  }
+
   async function call(
     kind: "action" | "query",
     capability: string,
@@ -208,23 +390,35 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     { actor, idempotencyKey, signal }: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse> {
     const workflowId = handoffWorkflows.get(capability)
-    let body: ActResponse
-    try {
-      const response = await fetchImpl(`${basePath}/${kind === "action" ? "act" : "query"}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", [ACTOR_HEADER]: actor },
-        body: JSON.stringify({ capability, input, idempotencyKey, workflowId }),
-        ...(signal ? { signal } : {}),
-      })
-      body = (await readJson<ActResponse>(response)) ?? {
-        status: "error",
-        error: { code: "bad_response", message: `Unexpected response (HTTP ${response.status}).` },
+    const send = async (headers: Record<string, string>): Promise<ActResponse> => {
+      try {
+        const response = await fetchImpl(`${basePath}/${kind === "action" ? "act" : "query"}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json", [ACTOR_HEADER]: actor, ...headers },
+          body: JSON.stringify({ capability, input, idempotencyKey, workflowId }),
+          ...(signal ? { signal } : {}),
+        })
+        return (
+          (await readJson<ActResponse>(response)) ?? {
+            status: "error",
+            error: { code: "bad_response", message: `Unexpected response (HTTP ${response.status}).` },
+          }
+        )
+      } catch {
+        return signal?.aborted
+          ? { status: "error", error: { code: "aborted", message: "The call was cancelled." } }
+          : { status: "error", error: { code: "network_error", message: "The request did not reach the server." } }
       }
-    } catch {
-      body = signal?.aborted
-        ? { status: "error", error: { code: "aborted", message: "The call was cancelled." } }
-        : { status: "error", error: { code: "network_error", message: "The request did not reach the server." } }
+    }
+
+    let body = await send(actor === "agent" ? agentHeaders() : {})
+    if (actor === "user" && errorCode(body) === "ticket_required") {
+      // A person's call an agent couldn't make: app code takes a ticket for it, once.
+      const ticket = await takeTicket(capability)
+      if (ticket) body = await send({ [TICKET_HEADER]: ticket })
+    } else if (actor === "agent" && GRANT_CODES.has(errorCode(body) ?? "")) {
+      body = (await grantFor(capability, body)) ? await send(agentHeaders()) : GRANT_DENIED
     }
 
     // The workflow's stream reports this call, to every tab, with the agent's view of it.
@@ -256,7 +450,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     return openLiveQuery((signal) =>
       fetchImpl(url, {
         credentials: "same-origin",
-        headers: { accept: "text/event-stream", [ACTOR_HEADER]: actor },
+        headers: { accept: "text/event-stream", [ACTOR_HEADER]: actor, ...(actor === "agent" ? agentHeaders() : {}) },
         signal,
       }),
     )
@@ -265,7 +459,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const workflowStream = (workflowId: string) => (signal: AbortSignal) =>
     fetchImpl(`${basePath}/workflows/${encodeURIComponent(workflowId)}/events`, {
       credentials: "same-origin",
-      headers: { accept: "text/event-stream", [ACTOR_HEADER]: "agent" },
+      headers: { accept: "text/event-stream", [ACTOR_HEADER]: "agent", ...agentHeaders() },
       signal,
     })
 
@@ -362,7 +556,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
   async function discover(query?: string): Promise<DiscoverEntry[]> {
     const url = query ? `${basePath}/capabilities?q=${encodeURIComponent(query)}` : `${basePath}/capabilities`
-    const response = await fetchImpl(url, { credentials: "same-origin", headers: { [ACTOR_HEADER]: "agent" } })
+    const response = await fetchImpl(url, {
+      credentials: "same-origin",
+      headers: { [ACTOR_HEADER]: "agent", ...agentHeaders() },
+    })
     const body = await readJson<DiscoverResponse>(response)
     if (!response.ok || !body) throw new Error(`Discovery failed (HTTP ${response.status}).`)
     return body.capabilities
@@ -649,6 +846,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         },
         (handle) => handle.state.status,
       ),
+    connect: (input) =>
+      traced(
+        "connect",
+        input.scopes.join(", "),
+        () => connect(input),
+        (grant) => (grant ? "approved" : "denied"),
+      ),
+    disconnect: () => traced("disconnect", undefined, disconnect, () => "ok"),
     subscribe: (listener) => ui().subscribe(listener),
     onEvent,
   }
@@ -676,6 +881,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     webmcp,
     call,
     live,
+    grants,
     takeDraft(capability) {
       const draft = drafts.get(capability)
       drafts.delete(capability)

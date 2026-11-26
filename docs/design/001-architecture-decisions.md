@@ -170,6 +170,7 @@ Same-origin plus the user's cookie means the agent **inherits the user's session
 - When an agent first calls the bridge, the server mints a grant after the user approves it in UI the agent cannot drive. That UI is a `data-agent-confirm` surface.
 - The grant is scoped to capability ids or globs, has an expiry, and is bound to the session.
 - Bridge calls carry `Route-Actor: agent` + `Route-Grant: <token>`. The server evaluates permission **as the agent**, which means intersecting the grant with the user's permissions.
+- Done in Phase 3: see [008](./008-delegation-grants.md), which also adds one-time tickets for a person's calls.
 
 **Honest limit:** an agent with raw DOM or devtools access (an extension) can bypass the bridge and act as the human. The same applies to UI SDK's `data-agent-secret`. The framework guarantees what it **hands** the agent and what it **records**. It does not guarantee what a hostile in-page script can scrape. Documentation must say this plainly. Stronger isolation, for example rendering handoff surfaces in a separate origin, is a possible later option, not a Phase 1 feature.
 
@@ -195,7 +196,7 @@ These are three independent checks, evaluated in a fixed order:
 Implementation notes (Phase 1):
 
 - `permission` receives the principal only, never the input. This lets discovery and handoff decisions evaluate it without a valid input. Checks on a specific resource ("may this user edit this document?") belong in the handler, which throws a `RouteError`.
-- The actor comes from the `Route-Actor` header and is **self-declared** until delegation grants exist (Phase 3). A caller can claim `user` and skip a handoff. Phase 1 therefore protects against honest agents making mistakes, not against hostile ones. The permission check and the same-origin check still apply.
+- The actor comes from the `Route-Actor` header. Without delegation grants it is **self-declared**: a caller can claim `user` and skip a handoff. With grants (Phase 3, [008](./008-delegation-grants.md)), an agent call needs a grant, and a `user` call that an agent couldn't make needs a one-time ticket. Code running in the page can still imitate the client; 008 states that limit.
 - Endpoints: `POST /_route/act` runs actions, and `POST /_route/query` runs queries. Responses are `{ status: "ok", output }`, `{ status: "handoff", reason, surfaces }` (HTTP 202) or `{ status: "error", error: { code, message, issues? } }`.
 
 Visibility has three audiences, `user`, `agent` and `system`, and two strengths:
@@ -367,7 +368,7 @@ Follow the NuxtHub pattern: the project works on any host, and hosting platforms
 
 ## Open after this iteration
 
-- Grant UX: how a user approves an agent once without a tiring prompt on every capability.
+- ~~Grant UX: how a user approves an agent once without a tiring prompt on every capability.~~ Answered in [008](./008-delegation-grants.md): one connect dialog, scopes the agent asks for, an expiry.
 - ~~Does WebMCP's `consequentialHint` map cleanly onto `confirm`/`irreversible`?~~ Settled in 002 §A.5.
 - ~~Multi-tab: which tab receives `open()` when the workflow is shared.~~ The tab that last had focus: see 007.
 - ~~Read UI SDK's "History and Undo" and "Run the Model on Your Server" docs before fixing the event model.~~ Done in 005: the store records capability calls only, and UI-level undo stays UI SDK's.

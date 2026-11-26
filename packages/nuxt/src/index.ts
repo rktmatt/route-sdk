@@ -24,6 +24,12 @@ export interface ModuleOptions {
    * actions are recorded, handoffs open workflows, and `defineWorkflow` capabilities can run.
    */
   storeFile: string
+  /**
+   * File (relative to the server dir, without extension) whose default export is a `GrantStore`, or
+   * `{ store, defaultTtlMs?, maxTtlMs? }`. When present, delegation grants are on: agent calls need one the person
+   * approved, and the context must return `principal.sessionId`.
+   */
+  grantsFile: string
   /** Path prefix for Route SDK endpoints. */
   basePath: string
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. */
@@ -46,6 +52,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     capabilitiesDir: "capabilities",
     contextFile: "route-context",
     storeFile: "route-store",
+    grantsFile: "route-grants",
     basePath: DEFAULT_BASE_PATH,
     allowedOrigins: [],
     exposeOnWindow: false,
@@ -105,6 +112,17 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     })
 
     addServerTemplate({
+      filename: "#route-sdk/grants",
+      async getContents() {
+        for (const dir of serverDirs) {
+          const file = await resolvePath(join(dir, options.grantsFile))
+          if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
+        }
+        return "export default undefined\n"
+      },
+    })
+
+    addServerTemplate({
       filename: "#route-sdk/options",
       getContents: () =>
         `export default ${JSON.stringify({ basePath: options.basePath, allowedOrigins: options.allowedOrigins })}\n`,
@@ -135,6 +153,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       { name: "useCapability", from: "@route-sdk/vue" },
       { name: "useHandoffDraft", from: "@route-sdk/vue" },
       { name: "useRouteAgent", from: "@route-sdk/vue" },
+      { name: "useRouteRuntime", from: "@route-sdk/vue" },
     ])
   },
 })

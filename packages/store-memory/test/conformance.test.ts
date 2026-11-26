@@ -1,4 +1,5 @@
-import { runStoreConformance } from "@route-sdk/store-conformance"
-import { createMemoryStore } from "../src/index.ts"
+import { runGrantStoreConformance, runStoreConformance } from "@route-sdk/store-conformance"
+import { createMemoryGrantStore, createMemoryStore } from "../src/index.ts"
 
 runStoreConformance("store-memory", { create: () => createMemoryStore() })
+runGrantStoreConformance("store-memory", { create: () => createMemoryGrantStore() })
