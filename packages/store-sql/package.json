@@ -1,0 +1,33 @@
+{
+  "name": "@route-sdk/store-sql",
+  "version": "0.0.0",
+  "description": "Postgres ExecutionStore for Route SDK.",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "tsdown"
+  },
+  "dependencies": {
+    "@route-sdk/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@route-sdk/store-conformance": "workspace:*",
+    "postgres": "^4.1.1"
+  },
+  "peerDependencies": {
+    "postgres": "^4.1.0"
+  }
+}
