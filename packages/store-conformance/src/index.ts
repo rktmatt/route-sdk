@@ -271,5 +271,58 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           stop()
         }))
     })
+
+    describe("list (optional)", () => {
+      /** Our workflows' summaries, in the store's order. Stores that keep data between tests list others too. */
+      const ours = async (store: ExecutionStore, ids: string[]) =>
+        (await store.list?.({ limit: 200 }))?.workflows.filter((w) => ids.includes(w.workflowId)) ?? []
+
+      it("lists workflows with events, most recently updated first", () =>
+        withStore(async (store) => {
+          if (!store.list) return
+          const [a, b, empty] = [workflow(), workflow(), workflow()]
+          await store.append(a, [event(a)])
+          await store.append(b, [event(b), event(b)])
+          await store.append(a, [event(a)])
+          // Neither a subscription nor a checkpoint at 0 makes a workflow listed.
+          const stop = store.subscribe(empty, { audience: "system" }, () => {})
+          await store.checkpoint(empty, { seq: 0, state: null })
+          stop()
+
+          const listed = await ours(store, [a, b, empty])
+          expect(listed.map((w) => [w.workflowId, w.lastSeq])).toEqual([
+            [a, 2],
+            [b, 2],
+          ])
+          for (const summary of listed) {
+            expect(Date.parse(summary.createdAt)).toBeLessThanOrEqual(Date.parse(summary.updatedAt))
+            expect(Object.keys(summary).toSorted()).toEqual(["createdAt", "lastSeq", "updatedAt", "workflowId"])
+          }
+        }))
+
+      it("pages with a cursor, without repeats or gaps", () =>
+        withStore(async (store) => {
+          if (!store.list) return
+          const ids = [workflow(), workflow(), workflow()]
+          for (const id of ids) await store.append(id, [event(id)])
+
+          // Ours are the newest, so they come first.
+          const first = await store.list({ limit: 2 })
+          expect(first.workflows.map((w) => w.workflowId)).toEqual([ids[2], ids[1]])
+          expect(first.cursor).toEqual(expect.any(String))
+          const second = await store.list({ limit: 2, ...(first.cursor ? { cursor: first.cursor } : {}) })
+          expect(second.workflows[0]?.workflowId).toBe(ids[0])
+        }))
+
+      it("has no cursor on the last page, and rejects a bad limit", () =>
+        withStore(async (store) => {
+          if (!store.list) return
+          const id = workflow()
+          await store.append(id, [event(id)])
+          const all = await store.list({ limit: 200 })
+          expect(all.workflows.length === 200 || all.cursor === undefined).toBe(true)
+          await expect(store.list({ limit: 0 })).rejects.toThrow(RangeError)
+        }))
+    })
   })
 }

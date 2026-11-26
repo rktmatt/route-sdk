@@ -85,6 +85,13 @@ const MIGRATIONS: readonly string[] = [
   );
   create index {p}tickets_expiry on {p}tickets (expires_at);
   `,
+  `
+  alter table {p}workflows add column updated_at timestamptz;
+  update {p}workflows w set updated_at = coalesce(
+    (select max(at) from {p}events e where e.workflow_id = w.id), w.created_at);
+  alter table {p}workflows alter column updated_at set not null, alter column updated_at set default now();
+  create index {p}workflows_recent on {p}workflows (updated_at desc, id desc) where last_seq > 0;
+  `,
 ]
 
 /** The schema version this package writes. */

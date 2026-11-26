@@ -1,4 +1,5 @@
 import {
+  listLimit,
   project,
   STORE_CONTRACT,
   type Audience,
@@ -9,6 +10,7 @@ import {
   type PendingEvent,
   type ProjectedEvent,
   type ReadOptions,
+  type WorkflowPage,
 } from "@route-sdk/core"
 import type postgres from "postgres"
 import type { Sql } from "postgres"
@@ -28,6 +30,7 @@ export interface PostgresStoreOptions {
 }
 
 export interface PostgresStore extends ExecutionStore {
+  list: NonNullable<ExecutionStore["list"]>
   /** Stop listening for notifications and drop every subscription. Doesn't end `sql`: the app owns it. */
   close(): Promise<void>
 }
@@ -205,7 +208,7 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
         }
 
         if (seq !== (workflow?.last_seq ?? 0)) {
-          await tx`update ${tx(tables.workflows)} set last_seq = ${seq} where id = ${workflowId}`
+          await tx`update ${tx(tables.workflows)} set last_seq = ${seq}, updated_at = now() where id = ${workflowId}`
           // Delivered on commit, to every listening instance.
           await tx`select pg_notify(${tables.channel}, ${workflowId})`
         }
@@ -242,6 +245,41 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
         select seq, state, at from ${sql(tables.checkpoints)}
         where workflow_id = ${workflowId} order by seq desc, id desc limit 1`
       return row ? { workflowId, seq: row.seq, state: row.state, at: row.at.toISOString() } : null
+    },
+
+    async list(listOptions = {}): Promise<WorkflowPage> {
+      await ready()
+      const limit = listLimit(listOptions)
+      let after: [string, string] | undefined
+      if (listOptions.cursor !== undefined) {
+        try {
+          after = JSON.parse(listOptions.cursor) as [string, string]
+        } catch {
+          after = undefined
+        }
+        if (!Array.isArray(after) || after.length !== 2 || !after.every((part) => typeof part === "string")) {
+          throw new TypeError(`Unknown list cursor "${listOptions.cursor}".`)
+        }
+      }
+      // The cursor keeps Postgres's own text for updated_at: a JS Date would drop the microseconds.
+      const rows = await sql<{ id: string; last_seq: number; created: Date; updated_at: Date; at_text: string }[]>`
+        select w.id, w.last_seq, w.updated_at, w.updated_at::text as at_text,
+          (select e.at from ${sql(tables.events)} e where e.workflow_id = w.id and e.seq = 1) as created
+        from ${sql(tables.workflows)} w
+        where w.last_seq > 0 ${after ? sql`and (w.updated_at, w.id) < (${after[0]}::timestamptz, ${after[1]})` : sql``}
+        order by w.updated_at desc, w.id desc
+        limit ${limit + 1}`
+      const page = rows.slice(0, limit)
+      const last = page.at(-1)
+      return {
+        workflows: page.map((row) => ({
+          workflowId: row.id,
+          lastSeq: row.last_seq,
+          createdAt: row.created.toISOString(),
+          updatedAt: row.updated_at.toISOString(),
+        })),
+        ...(rows.length > limit && last ? { cursor: JSON.stringify([last.at_text, last.id]) } : {}),
+      }
     },
 
     subscribe(workflowId, read: ReadOptions, listener) {

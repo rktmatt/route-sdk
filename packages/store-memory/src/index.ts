@@ -1,12 +1,15 @@
 import {
+  listLimit,
   project,
   STORE_CONTRACT,
   type Checkpoint,
   type ExecutionEvent,
   type ExecutionStore,
+  type ListOptions,
   type PendingEvent,
   type ProjectedEvent,
   type ReadOptions,
+  type WorkflowPage,
 } from "@route-sdk/core"
 
 interface Workflow {
@@ -14,6 +17,8 @@ interface Workflow {
   byKey: Map<string, ExecutionEvent>
   checkpoints: Checkpoint[]
   listeners: Set<{ options: ReadOptions; listener: (event: ProjectedEvent) => void }>
+  /** Order of the last append across all workflows, for `list`. */
+  touched: number
 }
 
 export interface MemoryStoreOptions {
@@ -23,6 +28,7 @@ export interface MemoryStoreOptions {
 
 export interface MemoryStore extends ExecutionStore {
   readonly simulation: true
+  list(options?: ListOptions): Promise<WorkflowPage>
   /** Forget every workflow. Subscriptions stay open. */
   clear(): void
 }
@@ -34,11 +40,12 @@ export interface MemoryStore extends ExecutionStore {
 export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore {
   const now = options.now ?? (() => new Date())
   const workflows = new Map<string, Workflow>()
+  let appends = 0
 
   const workflowOf = (id: string): Workflow => {
     let workflow = workflows.get(id)
     if (!workflow) {
-      workflow = { events: [], byKey: new Map(), checkpoints: [], listeners: new Set() }
+      workflow = { events: [], byKey: new Map(), checkpoints: [], listeners: new Set(), touched: 0 }
       workflows.set(id, workflow)
     }
     return workflow
@@ -86,6 +93,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
         added.push(stored)
         result.push(structuredClone(stored))
       }
+      if (added.length) workflow.touched = ++appends
       for (const stored of added) {
         for (const subscription of workflow.listeners) deliver(subscription, stored)
       }
@@ -122,6 +130,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       workflow.listeners.add(subscription)
       return () => {
         workflow.listeners.delete(subscription)
+      }
+    },
+
+    async list(page = {}) {
+      const limit = listLimit(page)
+      const before = page.cursor === undefined ? Infinity : Number(page.cursor)
+      if (Number.isNaN(before)) throw new TypeError(`Unknown list cursor "${page.cursor}".`)
+      const listed = [...workflows]
+        .filter(([, workflow]) => workflow.events.length && workflow.touched < before)
+        .toSorted(([, a], [, b]) => b.touched - a.touched)
+      const shown = listed.slice(0, limit)
+      const last = shown.at(-1)?.[1]
+      return {
+        workflows: shown.map(([workflowId, { events }]) => ({
+          workflowId,
+          lastSeq: events.length,
+          createdAt: events[0]?.at ?? "",
+          updatedAt: events.at(-1)?.at ?? "",
+        })),
+        ...(listed.length > limit && last ? { cursor: String(last.touched) } : {}),
       }
     },
 
