@@ -36,4 +36,6 @@ jobs:
       # Packages, examples and tests import each other's dist: build before checking.
       - run: pnpm build
       - run: pnpm check
+      # The CI gate of docs/design/010: no capability without permission, no unmarked secret, no draft left.
+      - run: pnpm validate:capabilities
       - run: pnpm lint:pkg

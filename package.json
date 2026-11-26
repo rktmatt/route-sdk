@@ -20,10 +20,12 @@
     "format:check": "oxfmt --check",
     "knip": "knip",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test",
-    "lint:pkg": "pnpm build && pnpm -r --filter './packages/*' exec publint --strict && pnpm -r --filter './packages/*' exec attw --pack . --profile esm-only --format ascii"
+    "lint:pkg": "pnpm build && pnpm -r --filter './packages/*' exec publint --strict && pnpm -r --filter './packages/*' exec attw --pack . --profile esm-only --format ascii",
+    "validate:capabilities": "route-sdk validate --strict --cwd examples/nuxt-account && route-sdk validate --strict --cwd examples/account-shared --entry src/capabilities.ts"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@route-sdk/cli": "workspace:*",
     "@types/node": "^26.6.6",
     "knip": "^6.48.0",
     "oxfmt": "^0.80.0",
