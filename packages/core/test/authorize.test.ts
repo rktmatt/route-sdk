@@ -43,4 +43,25 @@ describe("authorize", () => {
     })
     expect(await authorize(make("shared", { confirm: true }), as("user"))).toEqual({ type: "execute" })
   })
+
+  it("refuses system-owned actions before checking permission", async () => {
+    expect(await authorize(make("system", { allowed: false }), as("user"))).toEqual({
+      type: "forbidden",
+      reason: "system-owned",
+    })
+  })
+
+  it("asks for confirmation when an agent calls its own confirm action", async () => {
+    expect(await authorize(make("agent", { confirm: true }), as("agent"))).toEqual({
+      type: "handoff",
+      reason: "confirm",
+    })
+  })
+
+  it("reports user-owned, not confirm, when an agent calls a user-owned confirm action", async () => {
+    expect(await authorize(make("user", { confirm: true }), as("agent"))).toEqual({
+      type: "handoff",
+      reason: "user-owned",
+    })
+  })
 })
