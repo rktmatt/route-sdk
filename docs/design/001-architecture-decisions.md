@@ -204,6 +204,8 @@ Visibility has three audiences, `user`, `agent` and `system`, and two strengths:
 - `secret: true` is **redacted before persistence**. The value never reaches the store, logs or any projection. The handler receives it in memory only. On the client it maps to UI SDK's `data-agent-secret`.
 - `visibility: { agent: "status" | "summary" | "full" }` is applied **at read time** by store projections.
 
+Both apply to **top-level input fields only**. A secret nested in an object or array, such as `{ card: { number } }`, is covered by marking the whole top-level field (`card`) secret; there is no path syntax.
+
 Defaults: the owner is `user`. Agent visibility of action input is `"status"`. Output is `"full"`. A new capability is therefore closed until the developer opens it.
 
 **`owner: "agent"` is kept on purpose.** An agent-owned capability refuses a human caller with `403 not-owner` rather than handing off, since there is no one to hand it to. It is rare, because the agent acts on the user's behalf, so an agent's rights are normally a subset of the user's. It stays because it costs nothing (one entry in `ADMITS`) and has real uses:

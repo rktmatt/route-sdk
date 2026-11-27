@@ -174,3 +174,5 @@ From 002 §A.6:
 - Having the skill call `document.modelContext` directly once WebMCP is stable.
 
 From 001 §5: isolating handoff surfaces in a separate origin.
+
+From 001 §4: serving several versions of one capability during a deprecation window, with callers pinning a version. Today the server runs the highest version only.

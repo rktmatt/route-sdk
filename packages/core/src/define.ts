@@ -13,6 +13,7 @@ export type Audience = ActorKind
 /** How much of a value an agent may see afterwards. */
 export type AgentVisibility = "status" | "summary" | "full"
 
+/** Policy for one top-level input field. A nested secret is covered by marking its top-level field. */
 export interface FieldPolicy {
   /** Redacted before persistence. Never reaches the store, logs or any projection. */
   secret?: boolean
