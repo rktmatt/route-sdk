@@ -52,10 +52,10 @@ The brief lists nine primitives. The design constraint is "small and composable"
 |---|---|
 | `defineQuery()` | Read. Optional `live: true` (with `invalidatedBy`) replaces `defineResource()`. Streamed over SSE, see 004. |
 | `defineAction()` | Mutation. |
-| `defineWorkflow()` | Composes queries, actions and handoffs. Resumable. |
-| `bind()` | Connects a capability to a UI surface. This is a property of the capability, not a separate registry. |
-| `handoff()` | Only callable inside a workflow. |
-| `defineTest()` | Lives in `@route-sdk/test`, not in core. |
+| `defineWorkflow()` | Composes queries, actions and handoffs. Resumable, see 006. |
+| `surfaces` (a field, not a function) | Connects a capability to UI surfaces. A property of the capability, not a separate registry. |
+| `wf.handoff(capability)` (a workflow step, not an export) | Hands a step to the person inside a workflow. Outside workflows, a handoff is automatic: an agent calling an `owner: "user"` action gets one (§6). |
+| `createRouteTest()` | Lives in `@route-sdk/test`, not in core. Returns the `defineTest` of §10. |
 
 | Drop | Replacement |
 |---|---|
@@ -134,7 +134,7 @@ Manifest entry, abridged:
 }
 ```
 
-Versioning: `version` is per capability. A breaking change gets a new version, and the server serves both versions for a deprecation window.
+Versioning: `version` is per capability and appears in the manifest. When several versions of one id are registered, the server runs the highest; callers cannot pin an older one. Serving several versions during a deprecation window is deferred (003, Deferred).
 
 ---
 
@@ -205,6 +205,14 @@ Visibility has three audiences, `user`, `agent` and `system`, and two strengths:
 - `visibility: { agent: "status" | "summary" | "full" }` is applied **at read time** by store projections.
 
 Defaults: the owner is `user`. Agent visibility of action input is `"status"`. Output is `"full"`. A new capability is therefore closed until the developer opens it.
+
+**`owner: "agent"` is kept on purpose.** An agent-owned capability refuses a human caller with `403 not-owner` rather than handing off, since there is no one to hand it to. It is rare, because the agent acts on the user's behalf, so an agent's rights are normally a subset of the user's. It stays because it costs nothing (one entry in `ADMITS`) and has real uses:
+
+- records that must come from the agent, such as "AI reviewed this and flagged 3 issues", which a human must not be able to forge;
+- agent bookkeeping, such as progress reports or scratch notes, which mean nothing to a human;
+- agent-only plumbing, such as requesting a handoff.
+
+A human loses nothing by the refusal: they have their own capabilities for the real work. `user` and `shared` remain the common choices.
 
 ---
 
