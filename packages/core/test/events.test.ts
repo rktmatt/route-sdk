@@ -6,6 +6,8 @@ import {
   defineAction,
   project,
   summarize,
+  hasSecretOutput,
+  type Capability,
   type ExecutionEvent,
   type ExecutionStore,
   type PendingEvent,
@@ -132,6 +134,120 @@ describe("createEvent", () => {
   })
 })
 
+describe("secret output", () => {
+  const createToken = defineAction({
+    id: "account.create-token",
+    description: "Create an API token.",
+    input: z.object({ label: z.string() }),
+    outputPolicy: { secret: ["token"] },
+    owner: "shared",
+    permission: () => true,
+    handler: () => ({ id: "tok_1", token: "tk-9f2c" }),
+  })
+  const draft = (capability: Capability, output: unknown) =>
+    createEvent({
+      workflowId: "wf_1",
+      type: "action.completed",
+      actor: { kind: "user" },
+      capability,
+      data: { input: { label: "ci" }, output },
+    })
+
+  it("removes the listed keys before the store sees them, and records which", () => {
+    const event = draft(createToken, { id: "tok_1", token: "tk-9f2c" })
+    expect(event.data?.output).toEqual({ id: "tok_1" })
+    expect(event.redactedOutput).toEqual(["token"])
+    expect(JSON.stringify(event)).not.toContain("tk-9f2c")
+  })
+
+  it("removes the whole output with secret: true", () => {
+    const whole = defineAction({ ...createToken, outputPolicy: { secret: true } })
+    const event = draft(whole, { token: "tk-9f2c" })
+    expect(event.data).toEqual({ input: { label: "ci" } })
+    expect(event.redactedOutput).toBe(true)
+  })
+
+  it("fails closed when keys are listed but the output isn't an object", () => {
+    const event = draft(createToken, "tk-9f2c")
+    expect(event.data).not.toHaveProperty("output")
+    expect(event.redactedOutput).toBe(true)
+  })
+
+  it("records nothing when a listed key wasn't returned", () => {
+    expect(draft(createToken, { id: "tok_1" }).redactedOutput).toBeUndefined()
+  })
+
+  it("refuses output without its capability", () => {
+    expect(() =>
+      createEvent({ workflowId: "wf_1", type: "workflow.completed", actor: { kind: "system" }, data: { output: 1 } }),
+    ).toThrow(/capability/)
+  })
+
+  it("is reported by hasSecretOutput", () => {
+    expect(hasSecretOutput(createToken)).toBe(true)
+    expect(hasSecretOutput(defineAction({ ...createToken, outputPolicy: { secret: [] } }))).toBe(false)
+    expect(hasSecretOutput(changePassword)).toBe(false)
+  })
+})
+
+describe("secret-looking values", () => {
+  // Assembled, so secret scanners on the repo don't flag the fixture.
+  const stripeKey = ["sk", "live", "4eC39HqLyjWDarjtT1zdp7dc"].join("_")
+  const config = defineAction({
+    id: "billing.configure",
+    description: "Configure billing.",
+    input: z.object({ settings: z.object({ key: z.string() }), reviewed: z.string() }),
+    fields: { reviewed: { secret: false } },
+    owner: "shared",
+    permission: () => true,
+    handler: () => null,
+  })
+  const record = (input: unknown, output?: unknown) =>
+    createEvent({
+      workflowId: "wf_1",
+      type: "action.completed",
+      actor: { kind: "user" },
+      capability: config,
+      data: { input, ...(output === undefined ? {} : { output }) },
+    })
+
+  it("warns once per path, naming the kind but never the value", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    record({ settings: { key: stripeKey }, reviewed: "x" })
+    record({ settings: { key: stripeKey }, reviewed: "x" })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain("billing.configure input.settings.key")
+    expect(warn.mock.calls[0]?.[0]).toContain("a Stripe secret key")
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(stripeKey)
+    warn.mockRestore()
+  })
+
+  it("checks the output, and skips a field marked secret: false", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    record({ settings: { key: "plain" }, reviewed: "ghp_" + "a".repeat(36) }, { jwt: "eyJhbGci.eyJzdWIi.c2ln" })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain("output.jwt")
+    expect(warn.mock.calls[0]?.[0]).toContain("outputPolicy.secret")
+    warn.mockRestore()
+  })
+
+  it("stays quiet in production", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.stubEnv("NODE_ENV", "production")
+    const other = defineAction({ ...config, id: "billing.other" })
+    createEvent({
+      workflowId: "wf_1",
+      type: "action.completed",
+      actor: { kind: "user" },
+      capability: other,
+      data: { input: { settings: { key: stripeKey } } },
+    })
+    vi.unstubAllEnvs()
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
 describe("project", () => {
   const event = stored(
     createEvent({
@@ -161,21 +277,35 @@ describe("project", () => {
     })
   })
 
-  it("defaults input to status and output to full", () => {
-    const projected = project(
-      stored(
-        createEvent({
-          workflowId: "wf_1",
-          type: "action.completed",
-          actor: { kind: "user" },
-          capability: changePassword,
-          data: { input: { current: "x", reason: "leak" }, output: { sessionsRevoked: 3 } },
-        }),
-      ),
-      "agent",
+  const completed = (capability: Capability, output: unknown) =>
+    stored(
+      createEvent({
+        workflowId: "wf_1",
+        type: "action.completed",
+        actor: { kind: "user" },
+        capability,
+        data: { input: { current: "x", reason: "leak" }, output },
+      }),
     )
-    expect(projected.data).toEqual({ output: { sessionsRevoked: 3 } })
+
+  it("defaults input to status, and hides the output of a user-owned action", () => {
+    const projected = project(completed(changePassword, { sessionsRevoked: 3 }), "agent")
+    expect(projected).not.toHaveProperty("data")
     expect(projected.redacted).toEqual(["current"])
+  })
+
+  it("shows the output of an action the agent could call itself, unless it needs confirming", () => {
+    const shared = defineAction({ ...changePassword, id: "account.shared", owner: "shared", fields: {} })
+    const confirmed = defineAction({ ...shared, id: "account.confirmed", confirm: true })
+    expect(project(completed(shared, { n: 1 }), "agent").data).toEqual({ output: { n: 1 } })
+    expect(project(completed(confirmed, { n: 1 }), "agent")).not.toHaveProperty("data")
+  })
+
+  it("lets outputPolicy open the output of a user-owned action", () => {
+    const opened = defineAction({ ...changePassword, outputPolicy: { visibility: { agent: "full" } } })
+    expect(project(completed(opened, { sessionsRevoked: 3 }), "agent").data).toEqual({
+      output: { sessionsRevoked: 3 },
+    })
   })
 
   it("keeps errors and reasons, and leaves out empty data", () => {

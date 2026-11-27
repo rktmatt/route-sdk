@@ -45,6 +45,7 @@ interface EventRow {
   capability: string | null
   data: EventData | null
   redacted: string[] | null
+  redacted_output: true | string[] | null
   idempotency_key: string | null
   policy: ExecutionEvent["policy"]
 }
@@ -60,6 +61,7 @@ function fromRow(row: EventRow): ExecutionEvent {
     ...(row.capability === null ? {} : { capability: row.capability }),
     ...(row.data === null ? {} : { data: row.data }),
     ...(row.redacted === null ? {} : { redacted: row.redacted }),
+    ...(row.redacted_output === null ? {} : { redactedOutput: row.redacted_output }),
     ...(row.idempotency_key === null ? {} : { idempotencyKey: row.idempotency_key }),
     policy: row.policy,
   }
@@ -194,11 +196,12 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
           seq++
           const [row] = await tx<EventRow[]>`
             insert into ${tx(tables.events)}
-              (workflow_id, seq, id, at, type, actor, capability, data, redacted, idempotency_key, policy)
+              (workflow_id, seq, id, at, type, actor, capability, data, redacted, redacted_output, idempotency_key, policy)
             values (
               ${workflowId}, ${seq}, ${crypto.randomUUID()}, now(), ${pending.type}, ${json(pending.actor)},
               ${pending.capability ?? null}, ${pending.data === undefined ? null : json(pending.data)},
-              ${pending.redacted ?? null}, ${pending.idempotencyKey ?? null}, ${json(pending.policy)}
+              ${pending.redacted ?? null},
+              ${pending.redactedOutput === undefined ? null : json(pending.redactedOutput)}, ${pending.idempotencyKey ?? null}, ${json(pending.policy)}
             )
             returning *`
           if (!row) throw new Error(`store-sql: inserting event ${seq} of "${workflowId}" returned no row.`)

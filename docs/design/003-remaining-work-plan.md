@@ -175,4 +175,6 @@ From 002 §A.6:
 
 From 001 §5: isolating handoff surfaces in a separate origin.
 
+From review 0.6: encrypting secret outputs (a key only the app holds) instead of removing them, so a workflow step could return a secret and still resume. Today such a step is refused.
+
 From 001 §4: serving several versions of one capability during a deprecation window, with callers pinning a version. Today the server runs the highest version only.

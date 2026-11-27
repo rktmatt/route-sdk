@@ -206,7 +206,9 @@ Visibility has three audiences, `user`, `agent` and `system`, and two strengths:
 
 Both apply to **top-level input fields only**. A secret nested in an object or array, such as `{ card: { number } }`, is covered by marking the whole top-level field (`card`) secret; there is no path syntax.
 
-Defaults: the owner is `user`. Agent visibility of action input is `"status"`. Output is `"full"`. A new capability is therefore closed until the developer opens it.
+Output has the same strengths: `outputPolicy.secret` (`true` or top-level keys) is removed before persistence, and `outputPolicy.visibility.agent` applies at read time. A capability with a secret output can't be a workflow step, since steps are replayed from history.
+
+Defaults: the owner is `user`. Agent visibility of action input is `"status"`. Output is `"status"` for a `user`-owned or `confirm` action, whose output comes from a step the agent couldn't take, and `"full"` otherwise, since the agent could call it and read the output anyway. A new capability is therefore closed until the developer opens it.
 
 **`owner: "agent"` is kept on purpose.** An agent-owned capability refuses a human caller with `403 not-owner` rather than handing off, since there is no one to hand it to. It is rare, because the agent acts on the user's behalf, so an agent's rights are normally a subset of the user's. It stays because it costs nothing (one entry in `ADMITS`) and has real uses:
 
@@ -318,6 +320,7 @@ user types current + new password       fields are data-agent-secret; agent snap
 user submits                            POST /_route/act (actor=user) → handler runs; secrets never appended
   ↳ events: action.completed{ sessionsRevoked: 3 }, handoff.completed
 agent receives SSE (agent projection)   { type: "handoff.completed" }, { type: "action.completed", data: { sessionsRevoked: 3 } }
+                                        (output opened with outputPolicy: { visibility: { agent: "full" } }; closed by default for user-owned)
 agent.resume({ workflowId: "wf_1" })    continues: e.g. suggest enabling 2FA → next capability
 ```
 

@@ -36,6 +36,16 @@ function event(
   })
 }
 
+const createToken = defineAction({
+  id: "conformance.create-token",
+  description: "Conformance fixture with a secret output.",
+  input: z.object({ label: z.string() }),
+  outputPolicy: { secret: ["token"] },
+  owner: "shared",
+  permission: () => true,
+  handler: () => null,
+})
+
 async function collect(iterable: AsyncIterable<ProjectedEvent>): Promise<ProjectedEvent[]> {
   const events: ProjectedEvent[] = []
   for await (const item of iterable) events.push(item)
@@ -173,6 +183,23 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           expect(asUser).not.toHaveProperty("policy")
           expect(asAgent).not.toHaveProperty("policy")
           expect(JSON.stringify([asUser, asAgent])).not.toContain("1234")
+        }))
+
+      it("keeps what was redacted from an output, and never the secret", () =>
+        withStore(async (store) => {
+          const id = workflow()
+          const pending = createEvent({
+            workflowId: id,
+            type: "action.completed",
+            actor: { kind: "user", id: "u1" },
+            capability: createToken,
+            data: { input: { label: "ci" }, output: { id: "tok_1", token: "tk-9f2c" } },
+          })
+          await store.append(id, [pending])
+          const [asUser] = await collect(store.read(id, { audience: "user" }))
+          expect(asUser?.data?.output).toEqual({ id: "tok_1" })
+          expect(asUser?.redactedOutput).toEqual(["token"])
+          expect(JSON.stringify(asUser)).not.toContain("tk-9f2c")
         }))
     })
 

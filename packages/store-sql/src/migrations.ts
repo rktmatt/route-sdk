@@ -95,6 +95,9 @@ const MIGRATIONS: readonly string[] = [
   `
   alter table {p}grants add column binding text not null default 'session' check (binding in ('session', 'user'));
   `,
+  `
+  alter table {p}events add column redacted_output jsonb;
+  `,
 ]
 
 /** The schema version this package writes. */

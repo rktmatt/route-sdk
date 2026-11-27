@@ -20,6 +20,20 @@ export interface FieldPolicy {
   visibility?: { agent?: AgentVisibility }
 }
 
+export interface OutputPolicy {
+  /**
+   * Removed before persistence, like a secret input field: `true` for the whole output, or the top-level keys
+   * that hold a secret. An output that isn't an object loses everything when keys are listed. A capability with
+   * a secret output can't be a workflow step: steps are replayed from history, which never holds it.
+   */
+  secret?: true | string[]
+  /**
+   * What an agent may see of the output in stored history. Defaults to `"status"` for a user-owned or `confirm`
+   * action, whose output comes from a step the agent couldn't take, and to `"full"` otherwise.
+   */
+  visibility?: { agent?: AgentVisibility }
+}
+
 /** A UI presentation of a capability, addressed by id only (no framework coupling). */
 export interface Surface {
   id: string
@@ -62,8 +76,8 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   version?: number
   input: In
   fields?: Partial<Record<keyof StandardSchemaV1.InferOutput<In> & string, FieldPolicy>>
-  /** What an agent may see of the output in stored history. Defaults to `"full"`. */
-  outputPolicy?: { visibility?: { agent?: AgentVisibility } }
+  /** How the output is stored. The caller's own response always holds the full output. */
+  outputPolicy?: OutputPolicy
   /** Defaults to `"user"`: a new capability is closed to agents until opened. */
   owner?: Owner
   permission: (context: PolicyContext) => boolean | Promise<boolean>

@@ -14,6 +14,7 @@ const changePassword = defineAction({
   input: z.object({ current: z.string(), next: z.string().min(8) }),
   fields: { current: { secret: true }, next: { secret: true } },
   owner: "user",
+  outputPolicy: { visibility: { agent: "full" } },
   permission: ({ principal }) => principal.authenticated,
   handler: (_input, { ctx }: { ctx: Ctx }) => ({ sessionsRevoked: ctx.account.sessions }),
 })

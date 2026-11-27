@@ -51,7 +51,7 @@ interface ExecutionEvent {
 - **The policy travels with the event.** A projection needs the policy that applied when the event was written. If stores had to look capabilities up, they would need the capability registry, and a later policy change would rewrite old history. A snapshot avoids both.
 - **Projections are core functions**: `project(event, audience)`. Stores must call it in `read` and `subscribe`. The conformance suite (Step 5) checks that they do.
   - `user` and `system` see everything stored. Secrets were never stored.
-  - `agent` sees, per input field, the field's `visibility.agent`, defaulting to `"status"`. For output, it sees the capability's `outputPolicy.visibility.agent`, defaulting to `"full"`. Errors and reasons are always visible: they are what the caller was already told.
+  - `agent` sees, per input field, the field's `visibility.agent`, defaulting to `"status"`. For output, it sees the capability's `outputPolicy.visibility.agent`, defaulting to `"status"` for a `user`-owned or `confirm` action and `"full"` otherwise. `outputPolicy.secret` is removed before persistence and recorded in `redactedOutput`. Errors and reasons are always visible: they are what the caller was already told.
   - `"status"` removes the value, `"full"` keeps it, and `"summary"` replaces it with its type and size, never its content:
     - a string becomes `{ type: "string", length }`;
     - an array becomes `{ type: "array", length }`;

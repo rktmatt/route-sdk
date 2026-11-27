@@ -78,6 +78,8 @@ export const changePassword = defineAction({
   input: z.object({ current: z.string(), next: z.string().min(12) }),
   fields: { current: { secret: true }, next: { secret: true } },
   owner: "user",
+  // A count, not a secret: the agent may read it back after the handoff (closed by default for user-owned).
+  outputPolicy: { visibility: { agent: "full" } },
   permission: signedIn,
   surfaces: [{ id: "password-form", kind: "page", href: "/settings/security" }],
   handler: async () => ({ sessionsRevoked: 0 }), // Demo app: replace with a real auth service.

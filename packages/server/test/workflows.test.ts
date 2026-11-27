@@ -73,10 +73,31 @@ const reachesUserOwned = defineWorkflow({
   },
 })
 
+const createToken = defineAction({
+  id: "account.create-token",
+  description: "Create an API token.",
+  input: z.object({}),
+  outputPolicy: { secret: ["token"] },
+  owner: "shared",
+  permission: () => true,
+  handler: () => ({ id: "tok_1", token: "tk-9f2c" }),
+})
+
+const usesToken = defineWorkflow({
+  id: "account.uses-token",
+  description: "A workflow that takes a secret output as a step.",
+  input: z.object({}),
+  owner: "shared",
+  permission: () => true,
+  async run(_input, wf) {
+    return wf.act(createToken, {})
+  },
+})
+
 function setup(store: ExecutionStore = createMemoryStore()) {
   const onError = vi.fn()
   const handler = createRouteHandler({
-    capabilities: [changePassword, securityAlerts, sessions, secure, reachesUserOwned],
+    capabilities: [changePassword, securityAlerts, sessions, secure, reachesUserOwned, createToken, usesToken],
     context: (request) => {
       const user = /user=(\w+)/.exec(request.headers.get("cookie") ?? "")?.[1]
       return { principal: user ? { authenticated: true, userId: user } : { authenticated: false }, ctx: {} }
@@ -178,7 +199,10 @@ describe("the compromised-password scenario (001 §12)", () => {
     const requested = await next()
     expect(requested).toMatchObject({ type: "action.requested", actor: { kind: "user", id: "u1" } })
     expect(requested.data).toBeUndefined() // input is "status" for the agent by default
-    expect(await next()).toMatchObject({ type: "action.completed", data: { output: { sessionsRevoked: 3 } } })
+    // A user-owned action's output is "status" for the agent by default: it's a step the agent couldn't take.
+    const completed = await next()
+    expect(completed).toMatchObject({ type: "action.completed" })
+    expect(completed.data).toBeUndefined()
     expect(await next()).toMatchObject({ type: "handoff.completed" })
 
     const everything = JSON.stringify(await history(store, workflowId, "system"))
@@ -306,6 +330,15 @@ describe("defined workflows", () => {
     const { workflowId } = await act({ capability: "account.secure", input: { alerts: true } }, "agent")
     const again = await act({ capability: "account.secure", input: { alerts: true }, workflowId }, "agent")
     expect(again).toMatchObject({ status: 409, body: { error: { code: "workflow_exists" } } })
+  })
+
+  it("refuses a step whose output is secret, since steps are replayed from history", async () => {
+    const { act, onError } = setup()
+    const started = await act({ capability: "account.uses-token" }, "agent")
+    expect(started).toMatchObject({ status: 500, body: { error: { code: "internal_error" } } })
+    expect(String(onError.mock.calls[0]?.[0])).toMatch(
+      /can't use "account.create-token" as a step: its output is secret/,
+    )
   })
 
   it("needs a store", () => {

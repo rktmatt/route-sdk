@@ -48,6 +48,8 @@ export interface ExecutionEvent {
   data?: EventData
   /** Names of the input fields removed as secret. Their values are never stored. */
   redacted?: string[]
+  /** What of the output was removed as secret: `true` for all of it, or its top-level keys. Never stored. */
+  redactedOutput?: true | string[]
   idempotencyKey?: string
   policy: VisibilityPolicy
 }
@@ -72,6 +74,15 @@ export interface EventDraft {
 
 const DEFAULT_POLICY: VisibilityPolicy = { input: {}, inputDefault: "status", output: "full" }
 
+/**
+ * An agent's default view of an output: closed when the output comes from a step the agent couldn't take
+ * itself (a user-owned or `confirm` action), open otherwise, since the agent could call it and read it anyway.
+ */
+function defaultOutputVisibility(capability: Capability): AgentVisibility {
+  const handedOff = capability.owner === "user" || (capability.kind === "action" && capability.confirm === true)
+  return handedOff ? "status" : "full"
+}
+
 function policyOf(capability: Capability | undefined): VisibilityPolicy {
   if (!capability) return DEFAULT_POLICY
   const fields: Record<string, FieldPolicy | undefined> = capability.fields ?? {}
@@ -80,16 +91,71 @@ function policyOf(capability: Capability | undefined): VisibilityPolicy {
     const visibility = policy?.visibility?.agent
     if (visibility) input[name] = visibility
   }
-  return { input, inputDefault: "status", output: capability.outputPolicy?.visibility?.agent ?? "full" }
+  const output = capability.outputPolicy?.visibility?.agent ?? defaultOutputVisibility(capability)
+  return { input, inputDefault: "status", output }
+}
+
+/** Whether any of a capability's output is secret, which keeps it out of workflows. */
+export function hasSecretOutput(capability: Capability): boolean {
+  const secret = capability.outputPolicy?.secret
+  return secret === true || (Array.isArray(secret) && secret.length > 0)
+}
+
+/** The output to store, and what was removed from it. Fails closed: listed keys on a non-object drop it all. */
+function stripOutput(
+  capability: Capability,
+  output: unknown,
+): { kept?: { value: unknown }; removed?: true | string[] } {
+  const secret = capability.outputPolicy?.secret
+  if (secret === undefined || (Array.isArray(secret) && secret.length === 0)) return { kept: { value: output } }
+  if (secret === true || !isRecord(output)) return { removed: true }
+  const removed = secret.filter((key) => key in output)
+  const kept = Object.fromEntries(Object.entries(output).filter(([key]) => !secret.includes(key)))
+  return { kept: { value: kept }, ...(removed.length ? { removed } : {}) }
+}
+
+/** Value shapes of well-known credentials, for a development warning (review log 0.16). */
+const SECRET_VALUES: readonly [string, RegExp][] = [
+  ["a Stripe secret key", /\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{10,}/],
+  ["a GitHub token", /\bgh[pousr]_[0-9A-Za-z]{30,}/],
+  ["a Slack token", /\bxox[abprs]-[0-9A-Za-z-]{10,}/],
+  ["an AWS access key", /\bAKIA[0-9A-Z]{16}\b/],
+  ["an Anthropic or OpenAI key", /\bsk-(?:ant|proj)-[0-9A-Za-z_-]{20,}/],
+  ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["a JWT", /\beyJ[0-9A-Za-z_-]+\.eyJ[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+/],
+]
+
+const isProduction = () =>
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV === "production"
+
+const warned = new Set<string>()
+
+/** Warn, once per capability and path, when a value about to be stored looks like a credential. Never prints it. */
+function warnSecretLooking(capability: Capability, path: string, value: unknown, depth = 0): void {
+  if (depth > 8) return
+  if (typeof value === "string") {
+    const match = SECRET_VALUES.find(([, pattern]) => pattern.test(value))
+    const key = `${capability.id}:${path}`
+    if (!match || warned.has(key)) return
+    warned.add(key)
+    const fix = path.startsWith("output") ? "mark it in `outputPolicy.secret`" : "mark its field `secret: true`"
+    console.warn(
+      `Route SDK: ${capability.id} ${path} holds what looks like ${match[0]}, and is about to be stored. If it is a secret, ${fix}.`,
+    )
+  } else if (Array.isArray(value)) {
+    for (const item of value) warnSecretLooking(capability, `${path}[]`, item, depth + 1)
+  } else if (isRecord(value)) {
+    for (const [key, item] of Object.entries(value)) warnSecretLooking(capability, `${path}.${key}`, item, depth + 1)
+  }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 /**
- * Build an event for `ExecutionStore.append`. Removes the capability's `secret` input fields here, in the
- * app's process, so a store never receives them. Input that isn't an object is dropped: its fields can't be
- * matched to their policies.
+ * Build an event for `ExecutionStore.append`. Removes the capability's `secret` input fields and secret output
+ * here, in the app's process, so a store never receives them. Input that isn't an object is dropped: its fields
+ * can't be matched to their policies. Outside production, warns when a value left in looks like a credential.
  */
 export function createEvent(draft: EventDraft): PendingEvent {
   const { capability, data, ...rest } = draft
@@ -100,8 +166,14 @@ export function createEvent(draft: EventDraft): PendingEvent {
   }
 
   if (data) {
-    const { input, ...other } = data
+    const { input, output, ...other } = data
     const stored: EventData = structuredClone(other)
+    if ("output" in data) {
+      if (!capability) throw new TypeError("createEvent: pass the capability with its output, to remove secrets.")
+      const { kept, removed } = stripOutput(capability, output)
+      if (kept) stored.output = structuredClone(kept.value)
+      if (removed) event.redactedOutput = removed
+    }
     if (input !== undefined) {
       if (!capability) throw new TypeError("createEvent: pass the capability with its input, to remove secret fields.")
       if (isRecord(input)) {
@@ -112,6 +184,14 @@ export function createEvent(draft: EventDraft): PendingEvent {
         const removed = secret.filter((name) => name in input)
         if (removed.length) event.redacted = removed
       }
+    }
+    if (capability && !isProduction()) {
+      const fields: Record<string, FieldPolicy | undefined> = capability.fields ?? {}
+      for (const [name, value] of Object.entries(stored.input ?? {})) {
+        // `secret: false` says someone reviewed the field.
+        if (fields[name]?.secret !== false) warnSecretLooking(capability, `input.${name}`, value)
+      }
+      if ("output" in stored) warnSecretLooking(capability, "output", stored.output)
     }
     if (Object.keys(stored).length) event.data = stored
   }

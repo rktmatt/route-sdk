@@ -1,5 +1,6 @@
 import {
   createEvent,
+  hasSecretOutput,
   isWorkflow,
   RouteError,
   WorkflowStepError,
@@ -257,9 +258,17 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
       return [409, { status: "error", error: { code: "workflow_done", message: "This workflow has finished." } }]
     }
     const actor = actorOf(principal)
+    const workflowName = definition.id
     let next = 0
 
     async function step(capability: Capability, input: unknown, forceHandoff: boolean): Promise<unknown> {
+      if (hasSecretOutput(capability)) {
+        // A step's output is replayed from history on resume, and history never holds a secret.
+        throw new TypeError(
+          `Workflow "${workflowName}" can't use "${capability.id}" as a step: its output is secret, and steps are ` +
+            "replayed from history. Do the work that needs the secret inside one action, or return a reference to it.",
+        )
+      }
       const n = next++
       if (n in current.state.results) return current.state.results[n]
       const waiting = current.state.open.find((open) => open.step === n)
