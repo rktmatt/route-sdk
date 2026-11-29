@@ -27,6 +27,35 @@ describe("createWorkflowFold", () => {
     expect(fold.state).toEqual({ workflowId: "wf_1", status: "completed", waitingOn: [], output: { n: 3 }, seq: 4 })
   })
 
+  it("ends a plain call's workflow with the call, so a resumed agent doesn't wait forever", () => {
+    const done = createWorkflowFold("wf_1")
+    done.apply(event("action.requested", { actor: { kind: "agent" }, capability: "account.rename" }))
+    expect(done.state.status).toBe("running")
+    done.apply(event("action.completed", { capability: "account.rename", data: { output: { ok: true } } }))
+    expect(done.state).toMatchObject({ status: "completed", output: { ok: true } })
+
+    const failed = createWorkflowFold("wf_1")
+    failed.apply(event("action.requested", { actor: { kind: "agent" }, capability: "account.rename" }))
+    failed.apply(
+      event("action.failed", { capability: "account.rename", data: { error: { code: "taken", message: "x" } } }),
+    )
+    expect(failed.state).toMatchObject({ status: "failed", error: { code: "taken", message: "x" } })
+  })
+
+  it("keeps waiting when the person's call fails during a handoff", () => {
+    const fold = createWorkflowFold("wf_1")
+    fold.apply(event("action.requested", { actor: { kind: "agent" }, capability: "account.change-password" }))
+    fold.apply(event("handoff.opened", { capability: "account.change-password", data: { reason: "user-owned" } }))
+    fold.apply(event("action.requested", { capability: "account.change-password" }))
+    fold.apply(
+      event("action.failed", {
+        capability: "account.change-password",
+        data: { error: { code: "weak", message: "x" } },
+      }),
+    )
+    expect(fold.state.status).toBe("waiting")
+  })
+
   it("follows a defined workflow", () => {
     const fold = createWorkflowFold("wf_1")
     fold.apply(event("workflow.started", { capability: "account.recover" }))

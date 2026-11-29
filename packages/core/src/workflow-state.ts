@@ -23,8 +23,11 @@ export function createWorkflowFold(workflowId: string): {
   readonly state: WorkflowState
 } {
   let defined = false
-  let closedHandoffs = 0
-  let lastOutput: unknown
+  /** For a workflow of plain calls: how its last call ended, once it has. */
+  let lastCall:
+    | { done: "completed"; output?: unknown }
+    | { done: "failed"; error?: NonNullable<WorkflowState["error"]> }
+    | undefined
   let outcome: Pick<WorkflowState, "output" | "error"> & { done?: "completed" | "failed" } = {}
   const waitingOn: WorkflowState["waitingOn"] = []
   let seq = 0
@@ -47,11 +50,19 @@ export function createWorkflowFold(workflowId: string): {
         case "handoff.completed": {
           const index = waitingOn.findIndex((open) => open.capability === event.capability)
           if (index >= 0) waitingOn.splice(index, 1)
-          closedHandoffs++
           break
         }
+        case "action.requested":
+          lastCall = undefined
+          break
         case "action.completed":
-          if (event.data && "output" in event.data) lastOutput = event.data.output
+          lastCall = {
+            done: "completed",
+            ...(event.data && "output" in event.data ? { output: event.data.output } : {}),
+          }
+          break
+        case "action.failed":
+          lastCall = { done: "failed", ...(event.data?.error ? { error: event.data.error } : {}) }
           break
         case "workflow.completed":
           outcome = {
@@ -62,9 +73,6 @@ export function createWorkflowFold(workflowId: string): {
         case "workflow.failed":
           outcome = { done: "failed", ...(event.data?.error ? { error: event.data.error } : {}) }
           break
-        case "action.requested":
-        case "action.failed":
-          break
       }
     },
     get state(): WorkflowState {
@@ -74,9 +82,10 @@ export function createWorkflowFold(workflowId: string): {
         return { ...base, status: done, ...rest }
       }
       if (waitingOn.length) return { ...base, status: "waiting" }
-      // A workflow that only recorded a handoff is over once the person finished it.
-      if (!defined && closedHandoffs > 0) {
-        return { ...base, status: "completed", ...(lastOutput !== undefined ? { output: lastOutput } : {}) }
+      // Plain calls, with or without a handoff, are over once the last one ended and nothing waits on the person.
+      if (!defined && lastCall) {
+        const { done, ...rest } = lastCall
+        return { ...base, status: done, ...rest }
       }
       return { ...base, status: "running" }
     },
