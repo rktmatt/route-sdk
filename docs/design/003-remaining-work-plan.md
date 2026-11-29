@@ -161,6 +161,18 @@ One sub-step each, smallest first:
 
 Status, 2026-11-26: done, on `feat/data-helpers`.
 
+## Phase 6 — Building with agents
+
+### Step 15 — Building with agents
+
+Help coding agents build correct behavior, as UI SDK does, and check what they built ([012](./012-building-with-agents.md)). After the guided review.
+
+1. `useCapabilityForm` (and its equivalent in each adapter): one call that wires `source`, agent-change refusal, secret and confirm markers from the manifest.
+2. `check-surfaces` in `@route-sdk/test` and the CLI: the simulated agent tries every user-owned or `confirm` surface and must get a handoff.
+3. Docs shipped in each adapter package (`docs/llms.txt`), generated from the docs site, and a copy-into-your-agent quick start.
+4. A `route-sdk-build` skill.
+5. Dev warnings that name the fix, added alongside each layer.
+
 ---
 
 ## Deferred (not scheduled)
