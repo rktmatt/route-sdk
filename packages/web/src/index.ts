@@ -96,7 +96,8 @@ export function onHandoffDraft(
   let active = true
   const ready = options.after?.()
   const take = async () => {
-    await ready
+    // If loading current values failed, the agent\'s proposal is still worth showing.
+    await Promise.resolve(ready).catch(() => {})
     if (!active) return
     const draft = runtime.takeDraft(capability)
     if (draft) apply(draft)

@@ -25,9 +25,15 @@ import { registerWebMcp, type WebMcpOptions, type WebMcpRegistration } from "./w
 export { DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
 
-/** The actor a press runs as, from a UI SDK change `source`: a press made by an agent runs as the agent. */
-export function actorFromSource(source: string | undefined): ActorKind {
-  return source === "agent" ? "agent" : "user"
+/**
+ * The actor a press runs as, from a UI SDK change `source`. `"agent"` runs as the agent; a person's input
+ * (`"mouse"`, `"keyboard"`, …) as the user. No source, or `"programmatic"` (what UI SDK reports after an `await`),
+ * gives `undefined`: `runtime.call` then decides, as the agent while an agent's steps are running.
+ */
+export function actorFromSource(source: string | undefined): ActorKind | undefined {
+  if (source === "agent") return "agent"
+  if (source === undefined || source === "programmatic") return undefined
+  return "user"
 }
 export { followLive, type LiveQuery } from "./live.ts"
 export { invalidateOnAction, routeQueryKey } from "./invalidate.ts"
@@ -187,11 +193,15 @@ export interface RouteRuntime {
   manifest(): Promise<Manifest>
   /** The WebMCP registration, when `webmcp` is on and this runs in a browser. */
   readonly webmcp: WebMcpRegistration | undefined
+  /**
+   * Without `actor`, a call made while an agent's `act({ steps })` runs is the agent's, and any other the user's:
+   * an app that forgets to pass the press's `source` fails safe, with a handoff rather than acting as the person.
+   */
   call(
     kind: "action" | "query",
     capability: string,
     input: unknown,
-    options: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
+    options?: { actor?: ActorKind | undefined; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse>
   /** Subscribe to a live query as anyone, including the user. Keep it in app code, like `call`. */
   live(capability: string, input: unknown, options: { actor: ActorKind }): LiveQuery
@@ -409,8 +419,13 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     kind: "action" | "query",
     capability: string,
     input: unknown,
-    { actor, idempotencyKey, signal }: { actor: ActorKind; idempotencyKey?: string; signal?: AbortSignal },
+    {
+      actor: given,
+      idempotencyKey,
+      signal,
+    }: { actor?: ActorKind | undefined; idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<ActResponse> {
+    const actor = given ?? inferActor(capability)
     const workflowId = handoffWorkflows.get(capability)
     const send = async (headers: Record<string, string>): Promise<ActResponse> => {
       try {
@@ -737,11 +752,28 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     return (item?.value ?? requested).toLowerCase() !== actual.toLowerCase()
   }
 
+  /** How many agent `act({ steps })` calls are running. A call with no actor during one is the agent's. */
+  let agentSteps = 0
+  const warnedInferred = new Set<string>()
+
+  function inferActor(capability: string): ActorKind {
+    if (agentSteps === 0) return "user"
+    if (!warnedInferred.has(capability)) {
+      warnedInferred.add(capability)
+      console.warn(
+        `Route SDK: "${capability}" was called without a source while an agent's steps ran, so it runs as the agent. ` +
+          "Pass the press's source (run(input, { source })) so a person's press made meanwhile isn't handed off.",
+      )
+    }
+    return "agent"
+  }
+
   async function actOnSteps(input: { steps: AgentStep[] }): Promise<StepsActResult> {
     const events: RouteEvent[] = []
     const stop = onEvent((event) => {
       if (event.type !== "agent.called") events.push(event)
     })
+    agentSteps++
     try {
       const result = await ui().act(input)
       const ignored = result.steps
@@ -749,6 +781,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         .map((done) => ({ step: done.step, ref: done.ref }))
       return { ...result, ignored, events }
     } finally {
+      agentSteps--
       stop()
     }
   }

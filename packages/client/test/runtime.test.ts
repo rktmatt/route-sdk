@@ -1,6 +1,6 @@
 import type { AgentComponent } from "@ui-sdk/core/agent"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createRouteRuntime, type RouteEvent } from "../src/index.ts"
+import { actorFromSource, createRouteRuntime, type RouteEvent } from "../src/index.ts"
 import { fakeFetch, fakeUi } from "./helpers.ts"
 
 const surfaces = [{ id: "password-form", kind: "page" as const, href: "/settings/security" }]
@@ -365,6 +365,40 @@ describe("handoff drafts", () => {
     await runtime.agent.act({ capability: "account.update-notifications", input: { digest: "daily" }, open: false })
 
     expect(runtime.takeDraft("account.update-notifications")).toBeUndefined()
+  })
+})
+
+describe("actor of a call without a source", () => {
+  const actorsSent = (fetch: ReturnType<typeof fakeFetch>) =>
+    fetch.mock.calls
+      .filter(([url]) => String(url) === "/_route/act")
+      .map(([, init]) => new Headers(init?.headers).get("route-actor"))
+
+  it("is the agent's while the agent's steps run, and the user's otherwise", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: null }) })
+    const ui = fakeUi(() => [])
+    const runtime = createRouteRuntime({ fetch, ui })
+    // The app's button handler, pressed by the agent, forgets to pass the press's source.
+    vi.mocked(ui.act).mockImplementation(async () => {
+      await runtime.call("action", "account.delete", {})
+      return { ok: true, steps: [], appeared: [], values: {} }
+    })
+
+    await runtime.agent.act({ steps: [{ ref: "e1", action: "press" }] })
+    await runtime.call("action", "account.delete", {})
+
+    expect(actorsSent(fetch)).toEqual(["agent", "user"])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain("account.delete")
+    warn.mockRestore()
+  })
+
+  it("follows the source when one is given", () => {
+    expect(actorFromSource("agent")).toBe("agent")
+    expect(actorFromSource("mouse")).toBe("user")
+    expect(actorFromSource("programmatic")).toBeUndefined()
+    expect(actorFromSource(undefined)).toBeUndefined()
   })
 })
 

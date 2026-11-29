@@ -193,7 +193,8 @@ export function useHandoffDraft(
     let active = true
     const ready = latestAfter.current?.()
     const take = async () => {
-      await ready
+      // If loading current values failed, the agent\'s proposal is still worth showing.
+      await Promise.resolve(ready).catch(() => {})
       // Checked after the await: under StrictMode the first mount is torn down before this runs,
       // and must leave the draft for the second one.
       if (!active) return

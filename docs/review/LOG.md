@@ -49,3 +49,7 @@ Status: `done` (applied), `todo` (decided, not applied), `open` (to verify in a 
 | 2.4 | Module tests | No test of layer priority, convention files, dev-only inspector | `@nuxt/test-utils` fixture test | todo |
 | 2.5 | `app.baseURL` | `<link>` and client use `/.well-known/…` from the root; the middleware sees paths under `baseURL` | Verify | open (Session 3) |
 | 2.6 | Own `h3` dependency | `h3 ^1.15` as a direct dependency may bundle a second copy; matters for h3 v2 | Revisit with Nuxt 5 | open |
+| 2.7 | Missing `source` runs as the person | `actorFromSource(undefined)` was `"user"`; with grants, the runtime then takes a ticket and retries, so an agent's press relayed by a handler without `source` ran a user-owned or `confirm` action (`client/src/index.ts:29,437-441`) | Without an actor, a call during an agent's `act({ steps })` is the agent's, with a console warning naming the capability; `"programmatic"` counts as no source | done |
+| 2.8 | Typed capabilities | `run(input: unknown): Promise<ActResponse>`; `kind` positional | Generate `#route-sdk/types` from the capability files (like Nitro's `InternalApi`) so `useCapability(id)` infers input, output and kind | todo (feature) |
+| 2.9 | Draft lost when `after` rejects | `await ready` threw: unhandled rejection, draft not applied, in all five adapters | Apply the draft anyway | done |
+| 2.10 | `@route-sdk/vue` had no tests | Covered only through the Nuxt example | Add `packages/vue/test` (happy-dom) | done (started) |

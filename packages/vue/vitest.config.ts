@@ -1,5 +1,5 @@
 import { defineProject } from "vitest/config"
 
 export default defineProject({
-  test: { name: "vue" },
+  test: { name: "vue", environment: "happy-dom" },
 })
