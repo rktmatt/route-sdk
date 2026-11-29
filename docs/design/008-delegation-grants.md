@@ -19,7 +19,7 @@ The maintainer chose the recommended option for each question.
 
 A grant is `{ id, userId, sessionId, agent: { name }, scopes, createdAt, expiresAt, revokedAt? }`. Its token is 32 random bytes, sent as `Route-Grant`. The server stores only the token's SHA-256.
 
-**Scopes.** A scope is a capability id (`account.update-profile`), a prefix glob (`account.*`, any id starting `account.`), or `*`. A grant covers a capability when one of its scopes matches the id.
+**Scopes.** A scope is a capability id (`account.update-profile`), a prefix glob (`account.*`, any id starting `account.`), or `*`. A grant covers a capability when one of its scopes matches the id. `*` is stored as the ids that exist when the person approves, so a grant never grows to cover capabilities added later; a prefix glob keeps matching new ids under its prefix.
 
 **Evaluation.** On every agent call, the server checks the grant:
 

@@ -242,7 +242,9 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
       sessionId: principal.sessionId,
       ...(binding === "user" ? { binding: "user" } : {}),
       agent: { name: name.trim() },
-      scopes: [...new Set(scopes as string[])],
+      // `*` becomes the capabilities there are now: the person approves what exists, and the grant can't grow
+      // to cover capabilities added later (review log 1.8).
+      scopes: (scopes as string[]).includes("*") ? callable.toSorted() : [...new Set(scopes as string[])],
       createdAt: createdAt.toISOString(),
       expiresAt: new Date(createdAt.getTime() + Math.min(ttlMs ?? defaultTtlMs, maxTtlMs)).toISOString(),
       tokenHash: await sha256(token),

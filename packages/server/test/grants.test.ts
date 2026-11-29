@@ -87,7 +87,7 @@ function setup(setupOptions: { principal?: GrantOptions["principal"] } = {}) {
       body: { agent: { name: "Test agent" }, scopes, ...(ttlMs ? { ttlMs } : {}), ...(binding ? { binding } : {}) },
     })
     expect(response.status).toBe(201)
-    return (await response.json()) as { token: string; grant: { id: string; expiresAt: string } }
+    return (await response.json()) as { token: string; grant: { id: string; expiresAt: string; scopes: string[] } }
   }
 
   const act = (capability: string, input: object, options: { actor?: string; headers?: object } = {}) =>
@@ -140,6 +140,12 @@ describe("agent calls need a grant", () => {
     const response = await act("billing.export", {}, asAgent(token))
     expect(response.status).toBe(403)
     expect((await errorOf(response)).code).toBe("grant_scope")
+  })
+
+  it("stores * as the capabilities that exist when the person approves", async () => {
+    const { approve } = setup()
+    const { grant } = await approve(["*", "account.rename"])
+    expect(grant.scopes).toEqual(["account.change-password", "account.profile", "account.rename", "billing.export"])
   })
 
   it("refuses an expired grant", async () => {
