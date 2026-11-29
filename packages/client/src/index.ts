@@ -700,7 +700,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (typeof input !== "object" || input === null || Array.isArray(input)) return
     let secret: Set<string>
     try {
-      secret = new Set((await manifest()).capabilities.find((c) => c.id === capability)?.secretFields ?? [])
+      const entry = (await manifest()).capabilities.find((c) => c.id === capability)
+      // Not in the public manifest (`listed: false`): we can't tell which fields are secret, so keep nothing.
+      if (!entry) return
+      secret = new Set(entry.secretFields)
     } catch {
       return // Without the manifest we can't tell which fields are secret: keep nothing.
     }

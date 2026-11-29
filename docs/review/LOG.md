@@ -30,3 +30,7 @@ Status: `done` (applied), `todo` (decided, not applied), `open` (to verify in a 
 |---|---|---|---|---|
 | 1.1 | Test coverage | Ordering edge cases untested: `system` before permission, `confirm` on an agent-owned action, `user-owned` winning over `confirm` | Add the three tests (`af60bd0`) | done |
 | 1.2 | `owner: "agent"` | Denying a human what an agent may do looks backwards; nothing in the code uses it outside tests | Keep it: it costs nothing and protects records that must come from the agent. Rationale in 001 §6 | done |
+| 1.3 | Manifest lacks output policy | Entries carry `secretFields` (input) only, so the client can't apply the agent's view to page events (0.9), and secret outputs reach `onEvent` | `ManifestEntry.output: { agent, secret? }`, from the same `agentOutputVisibility` as history | done (client use: Session 5) |
+| 1.4 | Manifest lists every version | `buildManifest` listed all versions; the server runs the highest only (0.2) | List the highest version per id | done |
+| 1.5 | Public manifest maps the back office | Every non-system capability is public, admin tools included (`manifest.ts:96`); not a hole (`permission` holds) | `listed: false` leaves it out of the manifest; discovery shows it only to callers who may use it | done |
+| 1.6 | Drafts of unknown capabilities | `storeDraft` used `?.secretFields ?? []`: a capability missing from the manifest kept every field, secrets included (`client/src/index.ts:703`) | Keep nothing when the entry is missing | done |

@@ -83,6 +83,11 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   permission: (context: PolicyContext) => boolean | Promise<boolean>
   surfaces?: Surface[]
   /**
+   * `false` leaves it out of the public manifest, so anonymous visitors don't see it; signed-in callers still find
+   * it through `/_route/capabilities` when they may use it. Not access control: `permission` is.
+   */
+  listed?: false
+  /**
    * Written by `route-sdk discover` and not yet reviewed. The server leaves a draft out entirely: not in the
    * manifest, not discoverable, not callable. Deleting the flag is the approval (docs/design/010).
    */

@@ -48,6 +48,7 @@ function entry(overrides: Partial<DiscoverEntry> & { id: string }): DiscoverEntr
     inputSchema: { type: "object", properties: {} },
     annotations,
     secretFields: [],
+    output: { agent: "full" },
     surfaces: [],
     available: true,
     mode: "execute",

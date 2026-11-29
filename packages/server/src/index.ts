@@ -244,6 +244,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       if (capability.owner === "system") continue
       if (q && !`${capability.id} ${capability.description}`.toLowerCase().includes(q)) continue
       const decision = await authorize(capability, principal)
+      // Unlisted: only shown to callers who may use it.
+      if (capability.listed === false && decision.type === "forbidden") continue
       const entry: DiscoverEntry = { ...toManifestEntry(capability), available: false }
       if (scopes) entry.granted = scopeMatches(scopes, capability.id)
       entries.push(

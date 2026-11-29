@@ -83,6 +83,11 @@ function defaultOutputVisibility(capability: Capability): AgentVisibility {
   return handedOff ? "status" : "full"
 }
 
+/** What an agent may see of a capability's output, after defaults. History and the manifest both use it. */
+export function agentOutputVisibility(capability: Capability): AgentVisibility {
+  return capability.outputPolicy?.visibility?.agent ?? defaultOutputVisibility(capability)
+}
+
 function policyOf(capability: Capability | undefined): VisibilityPolicy {
   if (!capability) return DEFAULT_POLICY
   const fields: Record<string, FieldPolicy | undefined> = capability.fields ?? {}
@@ -91,8 +96,7 @@ function policyOf(capability: Capability | undefined): VisibilityPolicy {
     const visibility = policy?.visibility?.agent
     if (visibility) input[name] = visibility
   }
-  const output = capability.outputPolicy?.visibility?.agent ?? defaultOutputVisibility(capability)
-  return { input, inputDefault: "status", output }
+  return { input, inputDefault: "status", output: agentOutputVisibility(capability) }
 }
 
 /** Whether any of a capability's output is secret, which keeps it out of workflows. */

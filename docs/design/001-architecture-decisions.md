@@ -110,7 +110,7 @@ A surface id matches a UI SDK primitive's `name` (or a `data-surface` attribute 
 The agent can arrive on any page, so every page advertises the manifest.
 
 - `<link rel="agent-capabilities" href="/.well-known/agent-capabilities.json">` is injected into every page's `<head>` by the server adapter.
-- `GET /.well-known/agent-capabilities.json` is **public and static**. It lists capability ids, descriptions, input and output JSON Schema (converted from Standard Schema: zod, valibot, arktype), owner, surfaces, and flags (`confirm`, `irreversible`). It never contains data.
+- `GET /.well-known/agent-capabilities.json` is **public and static**. It lists capability ids, descriptions, input and output JSON Schema (converted from Standard Schema: zod, valibot, arktype), owner, surfaces, and flags (`confirm`, `irreversible`). It never contains data. It lists the highest version of each id, and leaves out capabilities marked `listed: false` (admin tools an app would rather not advertise); session-aware discovery shows those only to callers who may use them.
 - `GET /_route/capabilities?q=password` is the **session-aware** endpoint. It returns the same entries filtered to what the current principal may use, with `available: false, reason` for the rest. `agent.discover()` calls this endpoint.
 - `window.routeSdk` (the bridge) and WebMCP `registerTools()` are two ways to reach the same in-page object. See §5.
 
@@ -128,6 +128,7 @@ Manifest entry, abridged:
     "annotations": { "readOnlyHint": false, "consequentialHint": true, "untrustedContentHint": true },
     "owner": "user",
     "secretFields": ["current", "next"],
+    "output": { "agent": "status" },
     "surfaces": [{ "id": "password-form", "kind": "page", "href": "/settings/security#password" }],
     "confirm": true
   }]

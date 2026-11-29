@@ -59,11 +59,23 @@ const reindex = defineAction({
   handler: () => null,
 })
 
+const banUser = defineAction({
+  id: "admin.ban-user",
+  description: "Ban a user.",
+  input: z.object({ userId: z.string() }),
+  owner: "shared",
+  listed: false,
+  permission: ({ principal }) => principal.userId === "admin",
+  handler: () => ({ banned: true }),
+})
+
 const onError = vi.fn()
 const handler = createRouteHandler({
-  capabilities: [changePassword, profile, addToCart, deleteAccount, reindex],
+  capabilities: [changePassword, profile, addToCart, deleteAccount, reindex, banUser],
   context: (request) => ({
-    principal: request.headers.has("cookie") ? { authenticated: true, userId: "u1" } : { authenticated: false },
+    principal: request.headers.has("cookie")
+      ? { authenticated: true, userId: /user=(\w+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? "u1" }
+      : { authenticated: false },
     ctx: {},
   }),
   onError,
@@ -164,6 +176,19 @@ describe("discovery", () => {
     const { body } = await read(await handler(new Request(`${ORIGIN}/_route/capabilities?q=password`, { headers })))
     expect(body.capabilities).toHaveLength(1)
     expect(body.capabilities[0]).toMatchObject({ id: "account.change-password", available: true, mode: "handoff" })
+  })
+
+  it("shows an unlisted capability only to callers who may use it", async () => {
+    const find = async (cookie?: string) => {
+      const headers = { "route-actor": "user", ...(cookie ? { cookie } : {}) }
+      const { body } = await read(await handler(new Request(`${ORIGIN}/_route/capabilities?q=ban`, { headers })))
+      return body.capabilities.map((c: { id: string }) => c.id)
+    }
+    expect(await find()).toEqual([])
+    expect(await find("session=1")).toEqual([])
+    expect(await find("user=admin")).toEqual(["admin.ban-user"])
+    const manifest = await (await handler(new Request(`${ORIGIN}/.well-known/agent-capabilities.json`)))!.json()
+    expect(JSON.stringify(manifest)).not.toContain("admin.ban-user")
   })
 
   it("marks capabilities unavailable without permission", async () => {

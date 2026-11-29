@@ -342,6 +342,22 @@ describe("handoff drafts", () => {
     expect(runtime.takeDraft("account.update-notifications")).toBeUndefined()
   })
 
+  it("keeps nothing for a capability the public manifest doesn't list", async () => {
+    const fetch = fakeFetch({
+      "/_route/act": handoff,
+      "/.well-known/agent-capabilities.json": () => ({ manifest: "route-sdk/2", capabilities: [] }),
+    })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+
+    await runtime.agent.act({
+      capability: "account.update-notifications",
+      input: { digest: "daily", pin: "1234" },
+      open: false,
+    })
+
+    expect(runtime.takeDraft("account.update-notifications")).toBeUndefined()
+  })
+
   it("keeps nothing when it can't read which fields are secret", async () => {
     const fetch = fakeFetch({ "/_route/act": handoff })
     const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })

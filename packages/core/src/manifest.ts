@@ -1,5 +1,6 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec"
-import type { Capability, FieldPolicy, Owner, Surface } from "./define.ts"
+import type { AgentVisibility, Capability, FieldPolicy, Owner, Surface } from "./define.ts"
+import { agentOutputVisibility } from "./events.ts"
 
 export const MANIFEST_VERSION = "route-sdk/2"
 
@@ -31,6 +32,8 @@ export interface ManifestEntry {
   inputSchema: Record<string, unknown> | null
   annotations: ToolAnnotations
   secretFields: string[]
+  /** How the output is kept: what an agent may see of it, and what is never stored. */
+  output: { agent: AgentVisibility; secret?: true | string[] }
   surfaces: Surface[]
   confirm?: boolean
   irreversible?: boolean
@@ -66,7 +69,12 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
     inputSchema: inputJsonSchema(capability.input),
     annotations: toolAnnotations(capability),
     secretFields: Object.keys(fields).filter((name) => fields[name]?.secret),
+    output: { agent: agentOutputVisibility(capability) },
     surfaces: capability.surfaces ?? [],
+  }
+  const secretOutput = capability.outputPolicy?.secret
+  if (secretOutput === true || (Array.isArray(secretOutput) && secretOutput.length)) {
+    entry.output.secret = secretOutput === true ? true : [...secretOutput]
   }
   if (capability.title) entry.title = capability.title
   if (capability.kind === "action") {
@@ -81,18 +89,22 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
 }
 
 /**
- * The public, data-free manifest served at `/.well-known/agent-capabilities.json`.
- * System-owned capabilities are omitted: they are not callable from outside.
+ * The public, data-free manifest served at `/.well-known/agent-capabilities.json`. Lists the version the server
+ * runs, the highest, of each id. Leaves out system-owned capabilities, which are not callable from outside, and
+ * those marked `listed: false`.
  */
 export function buildManifest(capabilities: readonly Capability[]): Manifest {
   const seen = new Set<string>()
+  const highest = new Map<string, Capability>()
   for (const capability of capabilities) {
     const key = `${capability.id}@${capability.version}`
     if (seen.has(key)) throw new Error(`Duplicate capability "${capability.id}" (version ${capability.version}).`)
     seen.add(key)
+    const current = highest.get(capability.id)
+    if (!current || capability.version > current.version) highest.set(capability.id, capability)
   }
   return {
     manifest: MANIFEST_VERSION,
-    capabilities: capabilities.filter((c) => c.owner !== "system").map(toManifestEntry),
+    capabilities: [...highest.values()].filter((c) => c.owner !== "system" && c.listed !== false).map(toManifestEntry),
   }
 }
