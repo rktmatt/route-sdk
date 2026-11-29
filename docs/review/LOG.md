@@ -38,3 +38,14 @@ Status: `done` (applied), `todo` (decided, not applied), `open` (to verify in a 
 | 1.8 | Grant `*` grows silently | `*` covered capabilities added after the person approved | Store `*` as the ids that exist at approval (`server/src/grants.ts:245-247`); prefix globs unchanged | done |
 | 1.9 | `route.grant` under `*` | Can a grant holding `*` mint more grants? (`server/src/grants.ts:174,198`) | Verify | open (Session 4) |
 | 1.10 | Grant token hashing | Tokens stored as unsalted SHA-256: fine only if tokens are ≥128 random bits | Verify `randomToken` | open (Session 4) |
+
+## Session 2: `@route-sdk/nuxt` and `@route-sdk/vue`
+
+| # | Topic | Finding | Decision | Status |
+|---|---|---|---|---|
+| 2.1 | Stray files in `server/capabilities/` | Every `.ts` was imported; a file without a default export became `undefined` and startup failed with `Cannot read properties of undefined (reading 'draft')` | Skip `*.d.ts`, `*.test.*`, `*.spec.*` and `_`-prefixed files or folders; the generated module names the file that exports no capability (`packages/nuxt/src/templates.ts`) | done |
+| 2.2 | Convention files under `nuxt dev` | Adding `route-store.ts`, `route-grants.ts` or `route-context.ts` needed a manual restart | The watcher restarts for them too | done |
+| 2.3 | No context file | Every caller silently anonymous | Dev warning when `server/route-context.ts` is missing | done |
+| 2.4 | Module tests | No test of layer priority, convention files, dev-only inspector | `@nuxt/test-utils` fixture test | todo |
+| 2.5 | `app.baseURL` | `<link>` and client use `/.well-known/…` from the root; the middleware sees paths under `baseURL` | Verify | open (Session 3) |
+| 2.6 | Own `h3` dependency | `h3 ^1.15` as a direct dependency may bundle a second copy; matters for h3 v2 | Revisit with Nuxt 5 | open |

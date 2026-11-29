@@ -9,10 +9,12 @@ import {
   installModule,
   resolveFiles,
   resolvePath,
+  useLogger,
 } from "@nuxt/kit"
 import type { NuxtModule } from "@nuxt/schema"
 import { existsSync } from "node:fs"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
+import { CAPABILITY_GLOB, capabilitiesTemplate, conventionFiles, isCapabilityFile } from "./templates.ts"
 
 export interface ModuleOptions {
   /** Directory scanned for capability definitions, relative to the server dir. Each file default-exports one capability. */
@@ -66,6 +68,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
+    const logger = useLogger("route-sdk")
     // Highest priority first: the app, then each layer it extends. A layer can ship capabilities too.
     const serverDirs = [
       ...new Set(
@@ -81,17 +84,17 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       filename: "#route-sdk/capabilities",
       async getContents() {
         // The same file path in a higher-priority layer replaces the lower one.
-        const byName = new Map<string, string>()
+        const byName = new Map<string, { file: string; label: string }>()
         for (const dir of capabilitiesDirs) {
           if (!existsSync(dir)) continue
-          for (const file of await resolveFiles(dir, "**/*.{ts,js,mjs}")) {
-            const name = relative(dir, file).replace(/\.(ts|js|mjs)$/, "")
-            if (!byName.has(name)) byName.set(name, file)
+          for (const file of await resolveFiles(dir, CAPABILITY_GLOB)) {
+            const path = relative(dir, file)
+            if (!isCapabilityFile(path)) continue
+            const name = path.replace(/\.(ts|js|mjs)$/, "")
+            if (!byName.has(name)) byName.set(name, { file, label: relative(nuxt.options.rootDir, file) })
           }
         }
-        const files = [...byName.values()]
-        const imports = files.map((file, i) => `import c${i} from ${JSON.stringify(file)}`)
-        return `${imports.join("\n")}\nexport const capabilities = [${files.map((_, i) => `c${i}`).join(", ")}]\n`
+        return capabilitiesTemplate([...byName.values()])
       },
     })
 
@@ -101,6 +104,11 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
         for (const dir of serverDirs) {
           const file = await resolvePath(join(dir, options.contextFile))
           if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
+        }
+        if (nuxt.options.dev) {
+          logger.warn(
+            `No server/${options.contextFile}.ts: every caller is anonymous, so capabilities that need a signed-in principal show as unavailable.`,
+          )
         }
         return "export default undefined\n"
       },
@@ -161,11 +169,16 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       type: "application/json",
     })
 
-    // Server templates are generated once; restart when capability files are added or removed.
+    // Server templates are generated once; restart when a capability or a convention file is added or removed.
+    const conventions = conventionFiles(options)
     nuxt.hook("builder:watch", async (event, path) => {
       if (event !== "add" && event !== "unlink") return
       const file = isAbsolute(path) ? path : join(nuxt.options.rootDir, path)
-      if (capabilitiesDirs.some((dir) => file.startsWith(dir + sep))) await nuxt.callHook("restart")
+      const capability = capabilitiesDirs.some((dir) => file.startsWith(dir + sep))
+      const convention = serverDirs.some((dir) =>
+        conventions.includes(relative(dir, file).replace(/\.(ts|js|mjs)$/, "")),
+      )
+      if (capability || convention) await nuxt.callHook("restart")
     })
 
     nuxt.options.runtimeConfig.public.routeSdk = { exposeOnWindow: options.exposeOnWindow, webmcp: options.webmcp }

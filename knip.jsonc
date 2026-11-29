@@ -19,6 +19,10 @@
         "app/composables/**/*.ts",
       ],
     },
+    "packages/nuxt": {
+      // Imported by the capabilities module the tests generate, not by source.
+      "entry": ["test/fixtures/*.mjs"],
+    },
     "packages/web": {
       // Optional peer dependency the page installs; kept as a devDependency for local development.
       "ignoreDependencies": ["@ui-sdk/web"],
