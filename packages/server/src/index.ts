@@ -45,6 +45,12 @@ export interface RouteHandlerOptions<Context = unknown> {
   capabilities: readonly Capability[]
   /** Path prefix for session-aware endpoints. Defaults to `/_route`. */
   basePath?: string
+  /**
+   * Where the manifest is served. Defaults to `/.well-known/agent-capabilities.json`. An app mounted under a path
+   * prefix (Nuxt's `app.baseURL`) doesn't own the origin's root: it serves the manifest under its prefix, and pages
+   * point agents to it with `<link rel="agent-capabilities">`.
+   */
+  manifestPath?: string
   /** Resolve the signed-in principal from the request (session cookie, etc.). Defaults to anonymous. */
   context?: (request: Request) => ResolvedContext<Context> | Promise<ResolvedContext<Context>>
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. The request's own origin is always accepted. */
@@ -148,6 +154,7 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  */
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
+  const manifestPath = options.manifestPath ?? MANIFEST_PATH
   // Drafts from `route-sdk discover` are left out until someone deletes `draft: true` (docs/design/010).
   const drafts = options.capabilities.filter((capability) => capability.draft)
   if (drafts.length) {
@@ -659,7 +666,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const url = new URL(request.url)
     if (!handler.matches(url.pathname)) return undefined
 
-    if (url.pathname === MANIFEST_PATH) {
+    if (url.pathname === manifestPath) {
       if (request.method !== "GET" && request.method !== "HEAD") return fail(405, "method_not_allowed", "Use GET.")
       return new Response(request.method === "HEAD" ? null : manifestBody, {
         headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
@@ -692,6 +699,6 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     return fail(404, "not_found", "Unknown Route SDK endpoint.")
   }) as RouteHandler
 
-  handler.matches = (pathname) => pathname === MANIFEST_PATH || pathname.startsWith(`${basePath}/`)
+  handler.matches = (pathname) => pathname === manifestPath || pathname.startsWith(`${basePath}/`)
   return handler
 }

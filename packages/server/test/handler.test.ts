@@ -112,6 +112,19 @@ describe("routing", () => {
 })
 
 describe("manifest", () => {
+  it("is served at manifestPath, for an app under a path prefix", async () => {
+    const prefixed = createRouteHandler({
+      capabilities: [],
+      basePath: "/app/_route",
+      manifestPath: "/app/.well-known/agent-capabilities.json",
+    })
+    expect(prefixed.matches("/app/.well-known/agent-capabilities.json")).toBe(true)
+    expect(prefixed.matches(MANIFEST_PATH)).toBe(false)
+    const response = await prefixed(new Request(`${ORIGIN}/app/.well-known/agent-capabilities.json`))
+    expect((await response!.json()).manifest).toBe("route-sdk/2")
+    expect(await prefixed(new Request(`${ORIGIN}${MANIFEST_PATH}`))).toBeUndefined()
+  })
+
   it("is public, cacheable, and lists JSON Schema inputs and secret fields", async () => {
     const response = await handler(new Request(`${ORIGIN}${MANIFEST_PATH}`))
     expect(response!.headers.get("cache-control")).toContain("public")

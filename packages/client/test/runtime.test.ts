@@ -253,6 +253,23 @@ describe("agent.act on a capability", () => {
   })
 })
 
+describe("under a path prefix", () => {
+  it("reads the manifest and calls the server at the paths it is given", async () => {
+    const fetch = fakeFetch({
+      "/app/.well-known/agent-capabilities.json": () => manifest,
+      "/app/_route/query": () => ({ status: "ok", output: { name: "Ada" } }),
+    })
+    const runtime = createRouteRuntime({
+      fetch,
+      ui: fakeUi(() => []),
+      basePath: "/app/_route",
+      manifestPath: "/app/.well-known/agent-capabilities.json",
+    })
+    expect((await runtime.agent.manifest()).manifest).toBe("route-sdk/2")
+    expect(await runtime.call("query", "account.profile", {}, { actor: "user" })).toMatchObject({ status: "ok" })
+  })
+})
+
 describe("handoff workflows", () => {
   it("sends the handoff's workflow back with the person's call, once", async () => {
     let answer: unknown = {

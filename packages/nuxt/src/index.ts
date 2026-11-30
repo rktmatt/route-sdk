@@ -14,6 +14,7 @@ import {
 import type { NuxtModule } from "@nuxt/schema"
 import { existsSync } from "node:fs"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
+import { withBase } from "./runtime/paths.ts"
 import { CAPABILITY_GLOB, capabilitiesTemplate, conventionFiles, isCapabilityFile } from "./templates.ts"
 
 export interface ModuleOptions {
@@ -32,7 +33,7 @@ export interface ModuleOptions {
    * approved, and the context must return `principal.sessionId`.
    */
   grantsFile: string
-  /** Path prefix for Route SDK endpoints. */
+  /** Path prefix for Route SDK endpoints, under `app.baseURL`. */
   basePath: string
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. */
   allowedOrigins: string[]
@@ -136,16 +137,19 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       },
     })
 
+    // Without `app.baseURL`: the handlers add it at runtime, since NUXT_APP_BASE_URL can change it after the build.
+    const basePath = options.basePath.replace(/\/+$/, "")
     addServerTemplate({
       filename: "#route-sdk/options",
-      getContents: () =>
-        `export default ${JSON.stringify({ basePath: options.basePath, allowedOrigins: options.allowedOrigins })}\n`,
+      getContents: () => `export default ${JSON.stringify({ basePath, allowedOrigins: options.allowedOrigins })}\n`,
     })
 
-    const inspectorPath = `${options.basePath}/inspector`
+    const inspectorPath = `${basePath}/inspector`
     if (nuxt.options.dev && options.inspector) {
-      // Before the route handler, which answers everything under basePath.
-      addServerHandler({ middleware: true, handler: resolver.resolve("./runtime/server/inspector") })
+      // Nitro routes are matched under `app.baseURL`, most specific first, so these win over `<basePath>/**`.
+      const inspector = resolver.resolve("./runtime/server/inspector")
+      addServerHandler({ route: inspectorPath, handler: inspector })
+      addServerHandler({ route: `${inspectorPath}/**`, handler: inspector })
       // A hook of @nuxt/devtools, typed only when its kit is installed.
       const hook = nuxt.hook as unknown as (name: string, run: (tabs: unknown[]) => void) => void
       hook("devtools:customTabs", (tabs) => {
@@ -153,21 +157,16 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
           name: "route-sdk",
           title: "Route SDK",
           icon: "carbon:flow-data",
-          view: { type: "iframe", src: inspectorPath },
+          view: { type: "iframe", src: withBase(nuxt.options.app.baseURL, inspectorPath) },
         })
       })
     }
 
-    addServerHandler({ middleware: true, handler: resolver.resolve("./runtime/server/handler") })
-
-    // Every page advertises the manifest, so an agent can discover capabilities from wherever it lands.
-    nuxt.options.app.head.link ??= []
-    // Custom rel value: unhead only types registered ones.
-    nuxt.options.app.head.link.push({
-      rel: "agent-capabilities" as "alternate",
-      href: MANIFEST_PATH,
-      type: "application/json",
-    })
+    // Nitro routes, not a middleware: page views never reach the handler, and Nitro mounts them under `app.baseURL`.
+    // A path outside these is the app's own, so a page or server route can't be shadowed.
+    const handler = resolver.resolve("./runtime/server/handler")
+    addServerHandler({ route: MANIFEST_PATH, handler })
+    addServerHandler({ route: `${basePath}/**`, handler })
 
     // Server templates are generated once; restart when a capability or a convention file is added or removed.
     const conventions = conventionFiles(options)
@@ -181,7 +180,11 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       if (capability || convention) await nuxt.callHook("restart")
     })
 
-    nuxt.options.runtimeConfig.public.routeSdk = { exposeOnWindow: options.exposeOnWindow, webmcp: options.webmcp }
+    nuxt.options.runtimeConfig.public.routeSdk = {
+      basePath,
+      exposeOnWindow: options.exposeOnWindow,
+      webmcp: options.webmcp,
+    }
     addPlugin(resolver.resolve("./runtime/plugin"))
     addImports([
       { name: "useSurface", from: "@route-sdk/vue" },

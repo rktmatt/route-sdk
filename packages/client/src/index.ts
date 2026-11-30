@@ -70,6 +70,8 @@ export interface SurfaceOpeners {
 export interface RouteRuntimeOptions {
   /** Same-origin base path of the server handler. Defaults to `/_route`. */
   basePath?: string
+  /** Same-origin path of the manifest. Defaults to `/.well-known/agent-capabilities.json`. */
+  manifestPath?: string
   /** Navigation for page surfaces. Defaults to a full page load. */
   navigate?: (href: string) => unknown
   /** Expose the agent bridge on `window.routeSdk`. Off by default. */
@@ -233,6 +235,7 @@ export interface RouteRuntime {
 
 export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRuntime {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
+  const manifestPath = options.manifestPath ?? MANIFEST_PATH
   const fetchImpl = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const navigate = options.navigate ?? ((href: string) => window.location.assign(href))
   // A full page load would end a WebMCP call before it resolves.
@@ -580,11 +583,11 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   }
 
   function manifest(): Promise<Manifest> {
-    manifestPromise ??= fetchImpl(MANIFEST_PATH, { credentials: "same-origin" }).then(async (response) => {
+    manifestPromise ??= fetchImpl(manifestPath, { credentials: "same-origin" }).then(async (response) => {
       const body = await readJson<Manifest>(response)
       if (!response.ok || !body) {
         manifestPromise = undefined
-        throw new Error(`Could not load ${MANIFEST_PATH} (HTTP ${response.status}).`)
+        throw new Error(`Could not load ${manifestPath} (HTTP ${response.status}).`)
       }
       return body
     })

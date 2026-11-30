@@ -26,3 +26,8 @@ declare module "#route-sdk/grants" {
   const grants: GrantStore | GrantOptions | undefined
   export default grants
 }
+
+declare module "#imports" {
+  import type { H3Event } from "h3"
+  export function useRuntimeConfig(event?: H3Event): { app: { baseURL: string } }
+}
