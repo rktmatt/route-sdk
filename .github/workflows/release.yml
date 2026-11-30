@@ -1,0 +1,48 @@
+name: release
+
+# On main, opens a "Version packages" pull request that applies the pending changesets (.changeset/). Merging it
+# publishes the new versions to npm and tags them.
+#
+# Publishing authenticates with npm trusted publishing (OIDC, no stored token) once each package on npmjs.com trusts
+# this repository and workflow (package → Settings → Trusted publishing: rktmatt/route-sdk, release.yml). A package
+# must exist before it can trust a workflow, so the first release uses the NPM_TOKEN secret, which can be deleted
+# afterwards.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11
+      - run: pnpm install --frozen-lockfile
+      - uses: changesets/action@v1
+        with:
+          publish: pnpm release
+          title: Version packages
+          commit: "chore: version packages"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

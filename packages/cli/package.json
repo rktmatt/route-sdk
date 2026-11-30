@@ -2,7 +2,14 @@
   "name": "@route-sdk/cli",
   "version": "0.0.0",
   "description": "route-sdk discover, validate and inspect: draft capabilities from existing routes, and a CI gate.",
+  "homepage": "https://route-sdk.js.org",
+  "bugs": "https://github.com/rktmatt/route-sdk/issues",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rktmatt/route-sdk.git",
+    "directory": "packages/cli"
+  },
   "bin": {
     "route-sdk": "./dist/cli.js"
   },
@@ -17,6 +24,9 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsdown",

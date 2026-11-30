@@ -1,0 +1,29 @@
+{
+  "name": "route-sdk",
+  "version": "0.0.0",
+  "description": "The route-sdk command, so `npx route-sdk` works. The command itself is @route-sdk/cli.",
+  "homepage": "https://route-sdk.js.org",
+  "bugs": "https://github.com/rktmatt/route-sdk/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rktmatt/route-sdk.git",
+    "directory": "packages/route-sdk"
+  },
+  "bin": {
+    "route-sdk": "./bin.js"
+  },
+  "files": [
+    "bin.js"
+  ],
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@route-sdk/cli": "workspace:*"
+  }
+}

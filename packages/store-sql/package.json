@@ -2,7 +2,14 @@
   "name": "@route-sdk/store-sql",
   "version": "0.0.0",
   "description": "Postgres ExecutionStore for Route SDK.",
+  "homepage": "https://route-sdk.js.org",
+  "bugs": "https://github.com/rktmatt/route-sdk/issues",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rktmatt/route-sdk.git",
+    "directory": "packages/store-sql"
+  },
   "files": [
     "dist"
   ],
@@ -14,6 +21,9 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsdown",

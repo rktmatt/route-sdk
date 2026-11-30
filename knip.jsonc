@@ -29,6 +29,10 @@
       // Optional peer dependency the page installs; kept as a devDependency for local development.
       "ignoreDependencies": ["@ui-sdk/web"],
     },
+    "packages/route-sdk": {
+      // bin.js resolves @route-sdk/cli's command by path, with createRequire.
+      "ignoreDependencies": ["@route-sdk/cli"],
+    },
     "apps/docs": {
       // The docs app extends examples/nuxt-account as a Nuxt layer, so the layer's code runs with these dependencies.
       "ignoreDependencies": ["@nuxt/ui", "@route-sdk/nuxt", "@route-sdk/vue", "@ui-sdk/vue", "nuxt-account", "zod"],

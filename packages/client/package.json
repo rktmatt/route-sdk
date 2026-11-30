@@ -2,7 +2,14 @@
   "name": "@route-sdk/client",
   "version": "0.0.0",
   "description": "Browser bridge: discover, open, act and resume, on top of UI SDK's agent.",
+  "homepage": "https://route-sdk.js.org",
+  "bugs": "https://github.com/rktmatt/route-sdk/issues",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rktmatt/route-sdk.git",
+    "directory": "packages/client"
+  },
   "files": [
     "dist"
   ],
@@ -14,6 +21,9 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsdown",

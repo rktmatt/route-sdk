@@ -2,7 +2,14 @@
   "name": "@route-sdk/nuxt",
   "version": "0.0.0",
   "description": "Nuxt module for Route SDK.",
+  "homepage": "https://route-sdk.js.org",
+  "bugs": "https://github.com/rktmatt/route-sdk/issues",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rktmatt/route-sdk.git",
+    "directory": "packages/nuxt"
+  },
   "files": [
     "dist"
   ],
@@ -30,6 +37,9 @@
       "types": "./dist/runtime/server/context.d.ts",
       "default": "./dist/runtime/server/context.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsdown",

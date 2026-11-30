@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it } from "vitest"
 
@@ -21,6 +21,8 @@ const OTHERS = new Set([
 
 it("names only APIs the packages have", () => {
   const source = readdirSync(join(root, "packages"))
+    // The route-sdk package is only a bin, with no source of its own.
+    .filter((pkg) => existsSync(join(root, "packages", pkg, "src")))
     .flatMap((pkg) => files(`packages/${pkg}/src`, /\.(ts|tsx|svelte|vue)$/))
     .map((file) => readFileSync(file, "utf8"))
     .join("\n")
