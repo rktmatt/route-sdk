@@ -35,6 +35,11 @@ export function capabilitiesTemplate(files: readonly { file: string; label: stri
 }
 
 /** Convention files the module looks for in each server directory. Adding or removing one needs a restart. */
-export function conventionFiles(options: { contextFile: string; storeFile: string; grantsFile: string }): string[] {
-  return [options.contextFile, options.storeFile, options.grantsFile]
+export function conventionFiles(options: {
+  contextFile: string
+  storeFile: string
+  grantsFile: string
+  eventsFile: string
+}): string[] {
+  return [options.contextFile, options.storeFile, options.grantsFile, options.eventsFile]
 }

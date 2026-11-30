@@ -21,6 +21,12 @@ declare module "#route-sdk/store" {
   export default store
 }
 
+declare module "#route-sdk/events" {
+  import type { EventBus } from "@route-sdk/core"
+  const events: EventBus | undefined
+  export default events
+}
+
 declare module "#route-sdk/grants" {
   import type { GrantStore } from "@route-sdk/core"
   import type { GrantOptions } from "@route-sdk/server"

@@ -3,6 +3,7 @@ import { runGrantStoreConformance, runStoreConformance } from "@route-sdk/store-
 import postgres from "postgres"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import {
+  createPostgresEventBus,
   createPostgresGrantStore,
   createPostgresStore,
   migrate,
@@ -94,6 +95,31 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
       expect(await store.grantByToken(recent.tokenHash)).not.toBeNull()
       const [left] = await sql`select 1 from route_sdk_tickets where hash = ${ticket.hash}`
       expect(left).toBeUndefined()
+    })
+
+    it("carries server events between instances, once each", async () => {
+      const other = postgres(url ?? "", { onnotice: () => {} })
+      const prefix = `bus_${Date.now().toString(36)}_`
+      const a = createPostgresEventBus(sql, { prefix })
+      const b = createPostgresEventBus(other, { prefix })
+      const onA = vi.fn()
+      const onB = vi.fn()
+      a.subscribe(onA)
+      b.subscribe(onB)
+      // LISTEN is set up on the first subscriber: give both a moment to start.
+      await new Promise((resolve) => setTimeout(resolve, 200))
+
+      a.publish({ type: "grant.revoked", grantId: "grant_1", userId: "u1" })
+      await vi.waitFor(() =>
+        expect(onB).toHaveBeenCalledWith({ type: "grant.revoked", grantId: "grant_1", userId: "u1" }),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(onA).toHaveBeenCalledOnce()
+      expect(onB).toHaveBeenCalledOnce()
+
+      await a.close()
+      await b.close()
+      await other.end()
     })
 
     it("tells a subscriber when its subscription can't start", async () => {

@@ -18,7 +18,7 @@ Status: accepted · Date: 2026-11-25 · Updated: 2026-11-30 (review 4.9, 4.10, 4
   - Events carry no `id:` line. A stream that resumes uses its own cursor, as the workflow stream does with `after` (review 4.21).
   - Past `maxBufferedBytes` (1 MB) queued for a client that stopped reading, the stream ends, so the server can't queue without bound (review 4.22).
   - A `start` that throws is logged, and ends the stream (review 4.23).
-- `EventBus` is an interface with `publish(event)` and `subscribe(listener) => unsubscribe`. `createMemoryEventBus()` is the default and works in one process. A deployment with several instances passes its own bus (Redis, Postgres `LISTEN`, …). The server publishes `{ type: "action.completed", capability, userId? }` after each successful `/act`.
+- `EventBus` is an interface with `publish(event)` and `subscribe(listener) => unsubscribe`. `createMemoryEventBus()` is the default and works in one process. A deployment with several instances passes its own bus: `@route-sdk/store-sql` ships `createPostgresEventBus(sql)` over `LISTEN`/`NOTIFY` (review 7.3); Redis or another would do too. The server publishes `{ type: "action.completed", capability, userId? }` after each successful `/act`.
 
 ### Live queries
 

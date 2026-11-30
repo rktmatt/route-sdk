@@ -38,6 +38,12 @@ export interface ModuleOptions {
    * production, where the handler otherwise refuses to start while an action needs the person.
    */
   grantsFile: string
+  /**
+   * File (relative to the server dir, without extension) whose default export is an `EventBus`, such as
+   * `createPostgresEventBus(sql)`, so live queries and grant revokes reach every server instance. Defaults to one
+   * in this process.
+   */
+  eventsFile: string
   /** Path prefix for Route SDK endpoints, under `app.baseURL`. */
   basePath: string
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. */
@@ -66,6 +72,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     contextFile: "route-context",
     storeFile: "route-store",
     grantsFile: "route-grants",
+    eventsFile: "route-events",
     basePath: DEFAULT_BASE_PATH,
     allowedOrigins: [],
     exposeOnWindow: false,
@@ -125,6 +132,17 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       async getContents() {
         for (const dir of serverDirs) {
           const file = await resolvePath(join(dir, options.storeFile))
+          if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
+        }
+        return "export default undefined\n"
+      },
+    })
+
+    addServerTemplate({
+      filename: "#route-sdk/events",
+      async getContents() {
+        for (const dir of serverDirs) {
+          const file = await resolvePath(join(dir, options.eventsFile))
           if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
         }
         return "export default undefined\n"

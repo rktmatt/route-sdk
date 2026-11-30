@@ -6,6 +6,7 @@ import context from "#route-sdk/context"
 import options from "#route-sdk/options"
 import grants from "#route-sdk/grants"
 import store from "#route-sdk/store"
+import bus from "#route-sdk/events"
 import { withBase } from "../paths.ts"
 
 const resolveContext = context
@@ -30,6 +31,7 @@ function handlerFor(baseURL: string): RouteHandler {
         }
       : {}),
     ...(store ? { store } : {}),
+    ...(bus ? { events: bus } : {}),
     // A bare GrantStore, the full grant options, or false to run without grants in production.
     ...(grants === false
       ? { grants }
