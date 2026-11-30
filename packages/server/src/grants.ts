@@ -72,6 +72,8 @@ export interface GrantGate {
    * grant's own). Never refuses.
    */
   scopesOf(request: Request, principal: Principal): Promise<{ scopes: string[]; principal: Principal }>
+  /** Whether one of the user's grants is still active. */
+  isActive(userId: string, grantId: string): Promise<boolean>
   /** Whether a person's call needs a ticket: the same call by an agent would not run directly. */
   needsTicket(capability: Capability, principal: Principal): Promise<boolean>
   /** Use up the request's ticket for `capability`, or refuse. */
@@ -265,5 +267,10 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     return revoked ? [200, { revoked: true }] : refuse(404, "unknown_grant", "No such grant.")
   }
 
-  return { admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke }
+  /** Whether one of the user's grants is still active: not revoked, not expired. */
+  async function isActive(userId: string, grantId: string): Promise<boolean> {
+    return (await store.activeGrants(userId, now().toISOString())).some((grant) => grant.id === grantId)
+  }
+
+  return { admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke, isActive }
 }

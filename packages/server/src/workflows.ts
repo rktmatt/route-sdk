@@ -24,21 +24,26 @@ export interface OpenHandoff {
   step?: number
 }
 
+/** What a step of a defined workflow recorded, by its position. */
+export type StepRecord =
+  | { capability: string; output: unknown }
+  | { capability: string; error: { code: string; message: string } }
+
 /** A workflow as the engine folds it from its events, read as `system`. Checkpoints store exactly this. */
 export interface EngineState {
   /** The user whose session started it. */
   owner?: string
   /** The capability of its first event: what an agent's grant must cover to read or continue it. */
   root?: string
-  /** Set for a defined workflow, by `workflow.started`. */
-  workflow?: { capability: string; input: unknown; actor: ActorKind }
-  /** Output of each completed step, by step index. */
-  results: Record<number, unknown>
+  /** Set for a defined workflow, by `workflow.started`. `grant` is the grant an agent started it under. */
+  workflow?: { capability: string; input: unknown; actor: ActorKind; grant?: string }
+  /** Each finished step, by position: its capability, and its output or error. Replayed on resume. */
+  steps: Record<number, StepRecord>
   open: OpenHandoff[]
   done: boolean
 }
 
-const emptyState = (): EngineState => ({ results: {}, open: [], done: false })
+const emptyState = (): EngineState => ({ steps: {}, open: [], done: false })
 
 const stepOf = (key: string | undefined, suffix: string): number | undefined => {
   const match = key ? new RegExp(`^step:(\\d+):${suffix}$`).exec(key) : null
@@ -47,7 +52,7 @@ const stepOf = (key: string | undefined, suffix: string): number | undefined => 
 
 /** Apply one event. Events come in `seq` order, read as `system`. */
 function fold(state: EngineState, event: ProjectedEvent, first: boolean): EngineState {
-  const next: EngineState = { ...state, results: { ...state.results }, open: [...state.open] }
+  const next: EngineState = { ...state, steps: { ...state.steps }, open: [...state.open] }
   if (first) {
     // An agent's id names its grant; the workflow belongs to the user it acted for.
     const owner = event.actor.kind === "agent" ? event.actor.onBehalfOf : event.actor.id
@@ -57,12 +62,26 @@ function fold(state: EngineState, event: ProjectedEvent, first: boolean): Engine
   switch (event.type) {
     case "workflow.started":
       if (event.capability) {
-        next.workflow = { capability: event.capability, input: event.data?.input ?? {}, actor: event.actor.kind }
+        const grant = event.actor.kind === "agent" ? event.actor.id : undefined
+        next.workflow = {
+          capability: event.capability,
+          input: event.data?.input ?? {},
+          actor: event.actor.kind,
+          ...(grant ? { grant } : {}),
+        }
       }
       break
     case "action.completed": {
       const step = stepOf(event.idempotencyKey, "completed")
-      if (step !== undefined) next.results[step] = event.data?.output ?? null
+      if (step !== undefined && event.capability) {
+        next.steps[step] = { capability: event.capability, output: event.data?.output ?? null }
+      }
+      break
+    }
+    case "action.failed": {
+      const step = stepOf(event.idempotencyKey, "failed")
+      const error = event.data?.error
+      if (step !== undefined && event.capability && error) next.steps[step] = { capability: event.capability, error }
       break
     }
     case "handoff.opened": {
@@ -83,7 +102,6 @@ function fold(state: EngineState, event: ProjectedEvent, first: boolean): Engine
       next.done = true
       break
     case "action.requested":
-    case "action.failed":
       break
   }
   return next
@@ -129,6 +147,16 @@ export class StoreError extends Error {
   }
 }
 
+/** The workflow's code no longer matches its history: step `n` was another capability. */
+class WorkflowChanged extends Error {
+  constructor(workflow: string, n: number, was: string, now: string) {
+    super(
+      `Workflow "${workflow}" changed while it ran: step ${n} was "${was}" and is now "${now}". It can't resume on ` +
+        "this code; start it again.",
+    )
+  }
+}
+
 /** Thrown through `run` when a step waits for the person. */
 class Suspended {
   constructor(readonly response: Handoff) {}
@@ -142,6 +170,8 @@ export interface EngineDeps<Context> {
   /** After a step's action completes, as `/act` does. */
   completed(capability: Capability, principal: Principal): void
   onError(error: unknown, capability: Capability): void
+  /** Whether a user's grant is still active. Without it, a workflow an agent started resumes whatever its grant. */
+  grantActive?(userId: string, grantId: string): Promise<boolean>
 }
 
 export interface WorkflowEngine<Context> {
@@ -273,8 +303,16 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
         )
       }
       const n = next++
-      if (n in current.state.results) return current.state.results[n]
+      const recorded = current.state.steps[n]
       const waiting = current.state.open.find((open) => open.step === n)
+      // Steps match by position: a step recorded as another capability means the code changed under it.
+      const was = recorded?.capability ?? waiting?.capability
+      if (was !== undefined && was !== capability.id) throw new WorkflowChanged(workflowName, n, was, capability.id)
+      if (recorded) {
+        // Replayed, failure included: a failed step never runs twice.
+        if ("error" in recorded) throw new WorkflowStepError(capability.id, recorded.error.code, recorded.error.message)
+        return recorded.output
+      }
       if (waiting) {
         throw new Suspended({
           status: "handoff",
@@ -357,6 +395,7 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
       if (error instanceof StoreError) throw error
       let failure: [number, { code: string; message: string }]
       if (error instanceof WorkflowStepError) failure = [409, { code: error.code, message: error.message }]
+      else if (error instanceof WorkflowChanged) failure = [409, { code: "workflow_changed", message: error.message }]
       else if (error instanceof RouteError) failure = [error.status, { code: error.code, message: error.message }]
       else {
         deps.onError(error, definition)
@@ -426,6 +465,24 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
       }),
     ])
     if (state.workflow && !state.done) {
+      const { grant } = state.workflow
+      if (grant && state.owner && deps.grantActive && !(await deps.grantActive(state.owner, grant))) {
+        // The person took the agent's power back: its plan doesn't go on.
+        const definition = deps.capabilities.get(state.workflow.capability)
+        if (definition) {
+          await append(workflowId, [
+            createEvent({
+              workflowId,
+              type: "workflow.failed",
+              actor: { kind: "system" },
+              capability: definition,
+              data: { error: { code: "grant_revoked", message: "The agent's grant ended before the workflow did." } },
+              idempotencyKey: "workflow:workflow.failed",
+            }),
+          ])
+        }
+        return
+      }
       const [status, response] = await execute(workflowId, { ...principal, actor: state.workflow.actor }, ctx)
       if (status >= 500 && response.status === "error") {
         const definition = deps.capabilities.get(state.workflow.capability)
@@ -450,5 +507,29 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
     }
   }
 
-  return { start, handBack, openHandoff, hasOpenHandoff, ownerOf }
+  // One run at a time per workflow, in this process: two resumes at once would both run the next step.
+  // Across instances, the store must make the claim (review log 4.11, Session 7).
+  const running = new Map<string, Promise<unknown>>()
+  function exclusive<T>(workflowId: string, run: () => Promise<T>): Promise<T> {
+    const previous = running.get(workflowId) ?? Promise.resolve()
+    const current = previous.then(run, run)
+    const settled = current.then(
+      () => undefined,
+      () => undefined,
+    )
+    running.set(workflowId, settled)
+    void settled.then(() => {
+      if (running.get(workflowId) === settled) running.delete(workflowId)
+    })
+    return current
+  }
+
+  return {
+    start: (workflowId, ...rest) => exclusive(workflowId, () => start(workflowId, ...rest)),
+    handBack: (workflowId, ...rest) => exclusive(workflowId, () => handBack(workflowId, ...rest)),
+    openHandoff: (workflowId, capability, reason) =>
+      exclusive(workflowId, () => openHandoff(workflowId, capability, reason)),
+    hasOpenHandoff,
+    ownerOf,
+  }
 }

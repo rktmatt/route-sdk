@@ -131,7 +131,7 @@ describe("rebuild", () => {
     expect(done.agent).toMatchObject({ status: "completed", output: { email: "ada@example.test", sessionsRevoked: 2 } })
     // Back in time: the first event only.
     expect((await rebuild(store, recovering, 1)).agent.status).toBe("running")
-    expect((await rebuild(store, recovering, 0)).engine).toEqual({ results: {}, open: [], done: false })
+    expect((await rebuild(store, recovering, 0)).engine).toEqual({ steps: {}, open: [], done: false })
   })
 
   it("agrees with a checkpoint the engine wrote", async () => {

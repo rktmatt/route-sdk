@@ -382,6 +382,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         evaluate,
         completed: publishCompleted,
         onError: (error, capability) => options.onError?.(error, capability),
+        ...(gate ? { grantActive: gate.isActive } : {}),
       })
     : undefined
 
