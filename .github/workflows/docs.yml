@@ -2,7 +2,8 @@ name: docs
 
 # Generates the docs site on every change, and publishes it to GitHub Pages from main once the repository variable
 # DOCS_PAGES is "true" (Settings → Secrets and variables → Actions → Variables), with Pages set to "GitHub Actions"
-# and a custom domain. The live demo's server runs in a service worker (apps/docs/worker), so the site is static.
+# and the custom domain route-sdk.js.org (apps/docs/public/CNAME, a free js.org subdomain). The live demo's server
+# runs in a service worker (apps/docs/worker), so the site is static.
 on:
   push:
     branches: [main]
@@ -42,7 +43,7 @@ jobs:
       - run: pnpm --filter route-sdk-docs run generate
         env:
           NITRO_PRESET: github_pages
-          NUXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url || 'http://localhost:3000' }}
+          NUXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url || 'https://route-sdk.js.org' }}
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:

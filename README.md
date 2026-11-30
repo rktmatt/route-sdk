@@ -62,7 +62,7 @@ pnpm --filter route-sdk-docs dev        # http://localhost:3000, the demo served
 pnpm build && pnpm --filter route-sdk-docs generate   # the static site, in apps/docs/.output/public
 ```
 
-The generated site is static files. Its demo server is the same `createRouteHandler`, with the example's capabilities, running in a service worker (`apps/docs/worker/`): each browser gets its own account, kept in IndexedDB. `.github/workflows/docs.yml` generates the site on every push and pull request. It publishes to GitHub Pages from `main` once the repository variable `DOCS_PAGES` is `true`, with Pages set to deploy from GitHub Actions. Pages must serve it from the root, through a custom domain: Docus's agent discovery (`llms.txt`, raw Markdown) doesn't support a base path yet.
+The generated site is static files. Its demo server is the same `createRouteHandler`, with the example's capabilities, running in a service worker (`apps/docs/worker/`): each browser gets its own account, kept in IndexedDB. `.github/workflows/docs.yml` generates the site on every push and pull request. It publishes to GitHub Pages from `main` once the repository variable `DOCS_PAGES` is `true`, with Pages set to deploy from GitHub Actions. Pages must serve it from the root, through a custom domain: Docus's agent discovery (`llms.txt`, raw Markdown) doesn't support a base path yet. The domain is `route-sdk.js.org`, a free subdomain from [js.org](https://js.org), named in `apps/docs/public/CNAME`.
 
 ## Design
 
