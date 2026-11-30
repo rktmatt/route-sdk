@@ -9,7 +9,15 @@ const files = (dir: string, ext: RegExp): string[] =>
     .map((file) => join(root, dir, file))
 
 // Names from Nuxt, Vue, Vite and the data libraries the docs show next to Route SDK's.
-const OTHERS = new Set(["defineConfig", "defineNuxtConfig", "defineProps", "useQuery"])
+const OTHERS = new Set([
+  "defineConfig",
+  "defineNuxtConfig",
+  "defineProps",
+  "createApp",
+  "createRoot",
+  "createSignal",
+  "useQuery",
+])
 
 it("names only APIs the packages have", () => {
   const source = readdirSync(join(root, "packages"))

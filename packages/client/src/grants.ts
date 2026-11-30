@@ -81,11 +81,34 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
- * The built-in connect dialog. Drawn by the client, inside `data-agent-confirm`, so UI SDK steps can't press it.
+ * Whether the page runs in a frame another origin owns. That origin could lay its own page over the dialog and
+ * trick the person into pressing Approve (clickjacking).
+ */
+export function framedCrossOrigin(win: Window = window): boolean {
+  if (win.self === win.top) return false
+  // Every ancestor, where the browser lists them (Chromium, Safari); a same-origin top alone can hide a foreign
+  // frame between it and the page.
+  const ancestors = win.location.ancestorOrigins
+  if (ancestors) return [...ancestors].some((origin) => origin !== win.location.origin)
+  try {
+    return win.top?.location.origin !== win.location.origin
+  } catch {
+    return true
+  }
+}
+
+/**
+ * The built-in connect dialog. Refuses in a frame another origin owns (clickjacking): the person can approve from
+ * the app's own tab. Drawn by the client, inside `data-agent-confirm`, so UI SDK steps can't press it.
  * Everything from the request is set as text, never as HTML.
  */
 export const defaultGrantPrompt: GrantPrompt = (request) =>
   new Promise((resolve) => {
+    if (framedCrossOrigin()) {
+      console.warn("[route-sdk] Agent connection refused: the page is framed by another origin.")
+      resolve(null)
+      return
+    }
     // Every style is explicit: the host page's CSS reset (Tailwind's preflight, say) must not undo the dialog.
     const dialog = element("dialog", {
       position: "fixed",

@@ -10,7 +10,7 @@ import {
   type RouteEvent,
   type RouteRuntimeOptions,
 } from "../src/index.ts"
-import { expiryChoices } from "../src/grants.ts"
+import { expiryChoices, framedCrossOrigin } from "../src/grants.ts"
 import { fakeUi } from "./helpers.ts"
 
 const ORIGIN = "http://localhost:3000"
@@ -270,6 +270,35 @@ describe("the built-in dialog", () => {
     select.value = String(3_600_000)
     dialog().querySelectorAll("button")[1]!.click()
     expect(await answer).toEqual({ scopes: ["account.*"], ttlMs: 3_600_000 })
+  })
+
+  it("refuses in a frame another origin owns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const top = vi.spyOn(window, "top", "get").mockReturnValue({} as Window)
+    expect(await defaultGrantPrompt(request)).toBeNull()
+    expect(document.querySelector("dialog")).toBeNull()
+    expect(warn).toHaveBeenCalledOnce()
+    top.mockRestore()
+    warn.mockRestore()
+  })
+
+  it("tells a foreign frame from a same-origin one", () => {
+    const location = (origin: string, ancestorOrigins?: string[]) => ({ origin, ancestorOrigins })
+    const frame = (self: object, top: object, loc: object) => ({ self, top, location: loc }) as unknown as Window
+    const page = {}
+    expect(framedCrossOrigin(frame(page, page, location(ORIGIN)))).toBe(false)
+    // Without ancestorOrigins (Firefox): the top's origin, or a throw when it is foreign.
+    expect(framedCrossOrigin(frame(page, { location: { origin: ORIGIN } }, location(ORIGIN)))).toBe(false)
+    const foreignTop = {
+      get location(): never {
+        throw new DOMException("Blocked", "SecurityError")
+      },
+    }
+    expect(framedCrossOrigin(frame(page, foreignTop, location(ORIGIN)))).toBe(true)
+    // With ancestorOrigins: a foreign frame between the page and a same-origin top still counts.
+    const sameTop = { location: { origin: ORIGIN } }
+    expect(framedCrossOrigin(frame(page, sameTop, location(ORIGIN, ["https://evil.example", ORIGIN])))).toBe(true)
+    expect(framedCrossOrigin(frame(page, sameTop, location(ORIGIN, [ORIGIN])))).toBe(false)
   })
 
   it("offers the app's default even when it isn't a usual choice", () => {

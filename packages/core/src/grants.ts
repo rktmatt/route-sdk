@@ -4,6 +4,11 @@ export const GRANT_HEADER = "route-grant"
 export const TICKET_HEADER = "route-ticket"
 /** Reserved capability id a ticket names to approve a grant. */
 export const GRANT_CAPABILITY = "route.grant"
+/**
+ * Prefix of every grant token, so secret scanners (GitHub's, a CI hook) can spot one pasted into code or a log.
+ * Tokens minted before the prefix existed still work: the server looks a token up by its hash.
+ */
+export const GRANT_TOKEN_PREFIX = "rsdk_grant_"
 
 /** Version of the `GrantStore` contract. A breaking change to the interface increments it. */
 /** Version of the `GrantStore` contract. 2: `revokeAll` (review 7.5). */

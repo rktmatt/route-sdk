@@ -137,6 +137,12 @@ describe("agent calls need a grant", () => {
     expect(events[0]?.actor).toEqual({ kind: "agent", id: grant.id, onBehalfOf: "u1" })
   })
 
+  it("mints tokens a secret scanner can spot", async () => {
+    const { approve } = setup()
+    const { token } = await approve(["account.*"])
+    expect(token).toMatch(/^rsdk_grant_[\w-]{43}$/)
+  })
+
   it("refuses a capability outside the scope", async () => {
     const { act, approve, asAgent } = setup()
     const { token } = await approve(["account.*"])

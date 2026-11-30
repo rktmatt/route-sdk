@@ -17,7 +17,7 @@ The maintainer chose the recommended option for each question.
 
 ## Grants
 
-A grant is `{ id, userId, sessionId, binding?, agent: { name }, scopes, createdAt, expiresAt, revokedAt? }`. `binding` is `"session"` unless it is `"user"`, for agents outside the page ([011](./011-mcp-adapter.md)). Its token is 32 random bytes, sent as `Route-Grant`. The server stores only the token's SHA-256.
+A grant is `{ id, userId, sessionId, binding?, agent: { name }, scopes, createdAt, expiresAt, revokedAt? }`. `binding` is `"session"` unless it is `"user"`, for agents outside the page ([011](./011-mcp-adapter.md)). Its token is `rsdk_grant_` and 32 random bytes, sent as `Route-Grant`. The prefix lets secret scanners spot a leaked token; tokens minted without it still work, since the server looks a token up by its hash. The server stores only the token's SHA-256.
 
 **Scopes.** A scope is a capability id (`account.update-profile`), a prefix glob (`account.*`, any id starting `account.`), or `*`. A grant covers a capability when one of its scopes matches the id. `*` is stored as the ids that exist when the person approves, so a grant never grows to cover capabilities added later; a prefix glob keeps matching new ids under its prefix.
 
@@ -100,6 +100,7 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
 - `connect` opens the connect surface. The default is a `<dialog>` the client draws itself, inside `data-agent-confirm`, so UI SDK steps can't press it.
   - The dialog shows the agent's name and each scope with the capabilities it matches. The person can untick scopes.
   - It offers expiries up to the maximum, with the default preselected, and Approve and Deny buttons.
+  - It refuses, as a Deny, when the page is framed by another origin: that origin could lay its page over the dialog and trick the person into approving (clickjacking). It checks every ancestor where the browser lists them (`location.ancestorOrigins`), else the top frame's origin. Framing in general stays the app's call, with `frame-ancestors`.
   - An app replaces it with the `connect` runtime option: `(request) => Promise<{ scopes, ttlMs } | null>`.
 - The token is kept in `localStorage` (`route-sdk:grant:{basePath}`), so every tab and every reload uses it. It is bound to the session anyway. It is dropped on `grant_invalid`.
 - Scopes the person refused or unticked aren't asked for again in that page for 10 minutes: a call that needs only those returns `grant_denied` without a dialog (review 5.8).

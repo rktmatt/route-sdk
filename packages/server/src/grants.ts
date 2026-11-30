@@ -3,6 +3,7 @@ import {
   authorize,
   GRANT_CAPABILITY,
   GRANT_HEADER,
+  GRANT_TOKEN_PREFIX,
   isGrantActive,
   isScope,
   scopeMatches,
@@ -238,7 +239,7 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
       return refuse(400, "invalid_request", "ttlMs must be a positive number of milliseconds.")
     }
 
-    const token = randomToken()
+    const token = `${GRANT_TOKEN_PREFIX}${randomToken()}`
     const createdAt = now()
     const grant: StoredGrant = {
       id: `grant_${crypto.randomUUID()}`,
