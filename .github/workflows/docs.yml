@@ -37,6 +37,8 @@ jobs:
           exit 1
       # The site imports the packages' dist.
       - run: pnpm build
+      # Generated files the apps' tsconfigs extend: SvelteKit's $app/tsconfig, the Nuxt example's .nuxt.
+      - run: pnpm prepare:apps
       - run: pnpm --filter route-sdk-docs run generate
         env:
           NITRO_PRESET: github_pages

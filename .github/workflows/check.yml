@@ -35,6 +35,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Packages, examples and tests import each other's dist: build before checking.
       - run: pnpm build
+      # Generated files the apps' tsconfigs extend: SvelteKit's $app/tsconfig, the Nuxt example's .nuxt.
+      - run: pnpm prepare:apps
       - run: pnpm check
       # The example apps, and the docs site's demo worker.
       - run: pnpm typecheck:examples

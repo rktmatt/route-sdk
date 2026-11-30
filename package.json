@@ -13,6 +13,7 @@
     "dev:svelte": "pnpm build && pnpm --filter svelte-account dev",
     "dev:solid": "pnpm build && pnpm --filter solid-account dev",
     "dev:web": "pnpm build && pnpm --filter web-account dev",
+    "prepare:apps": "pnpm --filter svelte-account exec svelte-kit sync && pnpm --filter nuxt-account run prepare:nuxt",
     "typecheck:examples": "pnpm -r --filter './examples/*' --filter './apps/*' typecheck",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix && oxfmt",
