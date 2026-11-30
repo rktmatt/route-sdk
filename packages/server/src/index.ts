@@ -57,6 +57,12 @@ export interface RouteHandlerOptions<Context = unknown> {
    * point agents to it with `<link rel="agent-capabilities">`.
    */
   manifestPath?: string
+  /**
+   * Say in the manifest that this app is a simulation, so an agent testing it may play the person (docs/design/013).
+   * Only takes effect outside production, with a `store`, and when it and the grant store are marked `simulation`
+   * (store-memory's are); otherwise a warning says which is missing.
+   */
+  simulation?: boolean
   /** Resolve the signed-in principal from the request (session cookie, etc.). Defaults to anonymous. */
   context?: (request: Request) => ResolvedContext<Context> | Promise<ResolvedContext<Context>>
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. The request's own origin is always accepted. */
@@ -170,6 +176,20 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
   }
   const capabilities = options.capabilities.filter((capability) => !capability.draft)
   const manifest: Manifest = buildManifest(capabilities)
+  if (options.simulation) {
+    const grantStore = options.grants ? options.grants.store : undefined
+    const missing = isProduction()
+      ? "NODE_ENV is production"
+      : !options.store
+        ? "there is no store"
+        : options.store.simulation !== true
+          ? "the store isn't marked simulation: true"
+          : grantStore && grantStore.simulation !== true
+            ? "the grant store isn't marked simulation: true"
+            : undefined
+    if (missing) console.warn(`Route SDK: not a simulation, although \`simulation\` is on: ${missing}.`)
+    else manifest.simulation = true
+  }
   const manifestBody = JSON.stringify(manifest)
   const byId = new Map<string, Capability>()
   for (const capability of capabilities) {

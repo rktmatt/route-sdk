@@ -255,7 +255,7 @@ An app that describes itself to agents can be tested by agents. Every journey go
   Testing manuals, run by agents
 
   #description
-  Next: journeys written in plain language, where agents play both the person and their assistant through your real UI, at every release, over fake data only.
+  Journeys written in plain language. In a simulation, over fake data only, agents play both the person and their assistant through your real UI, at every release, and code checks that no secret crossed.
   :::
 
 #links

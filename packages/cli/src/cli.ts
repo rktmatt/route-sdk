@@ -3,6 +3,7 @@ import { parseArgs } from "node:util"
 import { discover } from "./discover.ts"
 import { formatInspect, inspect, inspectUrl } from "./inspect.ts"
 import { loadCapabilities } from "./load.ts"
+import { checkManuals, formatManualsReport, readManuals } from "./manuals.ts"
 import { formatReport, validate } from "./validate.ts"
 
 const HELP = `route-sdk <command> [options]
@@ -20,6 +21,12 @@ Commands:
              --query <text>       filter discovery
              --url <origin>       read a running app instead
              --json               print as JSON
+  manuals check <dir>
+             Fail when a testing manual's secret reached the agent's side of any workflow
+             (docs/design/013). Reads the workflows through a running dev server's inspector.
+             --inspector <link>   the inspector link the dev server printed, with its ?token=
+             --since <iso time>   only workflows updated since, such as when the run started
+             --json               print the report as JSON
 
 Options for validate and inspect:
   --dir <dir>      capability files, one default export each (default: server/capabilities)
@@ -31,8 +38,29 @@ Options for validate and inspect:
 /** A CLI prints its results: stdout is its output, not logging. */
 const out = (text: string) => process.stdout.write(`${text}\n`)
 
+async function manuals(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { inspector: { type: "string" }, since: { type: "string" }, json: { type: "boolean" } },
+    allowPositionals: true,
+    strict: true,
+  })
+  const [action, dir] = positionals
+  if (action !== "check" || !dir || !values.inspector) {
+    out("Usage: route-sdk manuals check <dir> --inspector <link> [--since <iso time>] [--json]")
+    return 2
+  }
+  const report = await checkManuals(readManuals(dir), {
+    inspector: values.inspector,
+    ...(values.since ? { since: values.since } : {}),
+  })
+  out(values.json ? JSON.stringify(report, null, 2) : formatManualsReport(report))
+  return report.leaks.length || report.errors.length ? 1 : 0
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv
+  if (command === "manuals" && !rest.some((arg) => arg === "--help" || arg === "-h")) return manuals(rest)
   const { values } = parseArgs({
     args: rest,
     options: {

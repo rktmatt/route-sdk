@@ -514,6 +514,12 @@ importers:
         specifier: ^0.156.0
         version: 0.156.0
     devDependencies:
+      '@route-sdk/inspector':
+        specifier: workspace:*
+        version: link:../inspector
+      '@route-sdk/test':
+        specifier: workspace:*
+        version: link:../test
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

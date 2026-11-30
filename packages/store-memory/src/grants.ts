@@ -1,6 +1,7 @@
 import { GRANT_STORE_CONTRACT, type GrantStore, type StoredGrant, type StoredTicket } from "@route-sdk/core"
 
 export interface MemoryGrantStore extends GrantStore {
+  readonly simulation: true
   /** Forget every grant and ticket. */
   clear(): void
   /** A copy of every grant and ticket, to pass back as `initial`. */
@@ -52,6 +53,8 @@ export function createMemoryGrantStore(options: MemoryGrantStoreOptions = {}): M
 
   return {
     grantContract: GRANT_STORE_CONTRACT,
+    // Lost on restart and never shared: it can only hold development grants.
+    simulation: true,
 
     async createGrant(grant) {
       purge()

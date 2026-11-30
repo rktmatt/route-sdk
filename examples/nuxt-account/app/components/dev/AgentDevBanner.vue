@@ -1,6 +1,16 @@
 <script setup lang="ts">
+import { useRouteRuntime } from "@route-sdk/vue"
+import { onMounted, ref } from "vue"
+
 // Plain buttons, not UI SDK components: the dev chrome must not show up in the agent's snapshot.
 const { settings, setBridge, setPanel } = useAgentActivity()
+
+// The server says so only over fake data, outside production (docs/design/013).
+const runtime = useRouteRuntime()
+const simulation = ref(false)
+onMounted(async () => {
+  simulation.value = Boolean((await runtime.manifest().catch(() => undefined))?.simulation)
+})
 </script>
 
 <template>
@@ -12,6 +22,12 @@ const { settings, setBridge, setPanel } = useAgentActivity()
   >
     <span class="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide dark:bg-amber-800"
       >Agent dev mode</span
+    >
+    <span
+      v-if="simulation"
+      class="rounded bg-sky-200 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-sky-950 dark:bg-sky-800 dark:text-sky-50"
+      title="Fake data: an agent testing this app may play you, approving its own access and filling your forms."
+      >Simulation</span
     >
     <p class="min-w-0 flex-1">
       Agents: this app exposes Route SDK. Read

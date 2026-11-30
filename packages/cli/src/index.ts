@@ -10,3 +10,13 @@ export {
   type ValidateOptions,
   type ValidationReport,
 } from "./validate.ts"
+export {
+  checkManuals,
+  formatManualsReport,
+  parseManual,
+  readManuals,
+  type CheckOptions,
+  type Leak,
+  type Manual,
+  type ManualsReport,
+} from "./manuals.ts"

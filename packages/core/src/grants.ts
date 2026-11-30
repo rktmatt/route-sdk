@@ -68,6 +68,8 @@ export interface StoredTicket {
  */
 export interface GrantStore {
   readonly grantContract: typeof GRANT_STORE_CONTRACT
+  /** Set by stores that only ever hold fake data, such as `store-memory`'s. Never on one for real grants. */
+  readonly simulation?: boolean
   createGrant(grant: StoredGrant): Promise<void>
   grantByToken(tokenHash: string): Promise<StoredGrant | null>
   /** The user's grants that are neither revoked nor expired at `now`, oldest first. */

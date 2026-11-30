@@ -1,6 +1,6 @@
 # 013 — Agents that test the app
 
-Status: proposed · Date: 2026-11-30 · Origin: review log 10.10 · Builds on: [001 §10](./001-architecture-decisions.md#10-dev-mode-simulation-q8)
+Status: implemented · Date: 2026-11-30 · Origin: review log 10.10 · Builds on: [001 §10](./001-architecture-decisions.md#10-dev-mode-simulation-q8)
 
 A Route SDK app describes itself to agents: capabilities, owners, surfaces. So an agent can use it without a script of clicks, which makes it a tester. The goal: **a testing manual that agents run at every release**. The manual holds journeys written in plain language. Agents play both the person and their assistant through the real UI, and check what each side could see.
 
@@ -66,3 +66,11 @@ Expect:
 2. 13.2 skill section, tried on the Nuxt example's journeys (the live demo's scenarios as manuals).
 3. 13.3 and 13.4: format and `route-sdk manuals check`.
 4. 13.5 CI recipe in the docs ("Testing with agents").
+
+## Implementation notes
+
+- 13.1 is opt-in: the handler's `simulation` option (Nuxt: `routeSdk.simulation`), on top of the guards. The stores only say their data is fake; the app's own database may not be, so the developer says so. When a guard fails, the handler warns with the reason and leaves the manifest unchanged, so the option can stay on in a production config. `GrantStore` gained `simulation?: boolean`; store-memory's grant store sets it.
+- No new bridge API: `routeSdk.manifest()` already returns the manifest.
+- The Nuxt example turns it on, and its dev banner shows a "Simulation" badge. The docs site's demo worker turns it on too: every account there is fake.
+- `route-sdk manuals check` reads `secrets` from the front matter (`[a, "b"]` or a `- item` list) and searches every event of every workflow, as the agent sees it, in values and keys. It fails on no workflow as well, so a run that didn't happen doesn't pass. `--since` limits it to one run.
+- The Nuxt example has four manuals in `tests/agents/`. A first run, played by hand through the leaked-password manual, passed. Then the assistant renamed the person to a manual's secret, and the check named the leak at `data.output.name` and exited 1.

@@ -34,7 +34,8 @@ const links = [
           />
         </nav>
         <p class="text-xs text-muted lg:ml-auto">
-          A fake account, private to your browser. Agents: call <code>window.routeSdk.discover()</code>.
+          A fake account, private to your browser. Agents: call <code>window.routeSdk.discover()</code>. It is a
+          simulation, so an agent testing it may play you.
         </p>
       </UContainer>
     </div>

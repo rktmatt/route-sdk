@@ -115,6 +115,8 @@ async function start(): Promise<RouteHandler> {
     manifestPath,
     store,
     grants: { store: grants, defaultTtlMs: 60 * 60 * 1000 },
+    // Every account here is fake: an agent may play the visitor (docs/design/013).
+    simulation: true,
     // Every visitor is signed in as their own fake user, kept in this browser.
     context: () => ({
       principal: { authenticated: true, userId: `demo-${session.slice(0, 8)}`, sessionId: session },

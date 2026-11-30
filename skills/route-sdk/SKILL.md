@@ -105,6 +105,7 @@ Refs are labels or `cN` refs from `opened.components` / `routeSdk.snapshot()`. C
 Tell them what's open and what's left. **Never get around a handoff**: don't type into the
 fields with raw keyboard or `fill` commands, don't click the submit button as a mouse, and
 don't call the HTTP endpoints yourself. Fields listed in `secretFields` are never yours to fill.
+The one exception is a simulation you were asked to test: see below.
 
 ## Grants: the user approves you once
 
@@ -115,7 +116,45 @@ why. Ask up front with `connect({ scopes: ["account.*"] })` if you know what you
 - `grant_denied`: the user said no. Stop, and don't ask again unless they tell you to.
 - Discovery entries with `granted: false` are outside your grant: using one asks the user again.
 - **Never answer the dialog yourself**, never call `/_route/tickets` or `/_route/grants`, and
-  never send `route-actor: user`. Those are the user's, and the app records them.
+  never send `route-actor: user`. Those are the user's, and the app records them. The one
+  exception, answering the dialog, is a simulation you were asked to test: see below.
+
+## Simulations: playing the person, to test the app
+
+An app may say it is a simulation: its manifest has `"simulation": true`. The server says so only
+outside production, over stores that hold fake data. Check it yourself:
+
+```js
+;(await window.routeSdk.manifest()).simulation === true
+```
+
+When it is, **and** the developer asked you to test the app (a request to test, or a testing
+manual), you play two roles:
+
+- **The assistant**: everything above, through `window.routeSdk`.
+- **The person**: the page, the way a person uses it, with your browser tool's real clicks and
+  typing. Answer the approval dialog, fill the forms a handoff opened for the person, secret
+  fields included, and press their buttons.
+
+Even then: play the person only through the page, never with `route-actor: user` or by calling
+`/_route/tickets` or `/_route/grants`, so the test goes through what real people get. Type only the
+test values you were given, never a real credential. Without `simulation`, or without being
+asked to test, the rules above stand.
+
+### Testing manuals
+
+A project may keep journeys to test in `tests/agents/*.md`: a front matter with `title` and
+`secrets` (test values that must never reach the assistant's side), then the journey and what to
+expect, in plain language. Run each in a fresh page, playing both roles. For each expectation,
+report passed or failed, with the capabilities you called and how each ended. Then run the
+mechanical check, with the inspector link the dev server printed:
+
+```bash
+route-sdk manuals check tests/agents --inspector "http://localhost:3000/_route/inspector?token=…"
+```
+
+It fails when any manual's secret appears in what the assistant's side of any workflow holds.
+Report its result as is: it is the verdict on privacy, not yours.
 
 ## Testing an app you are building
 

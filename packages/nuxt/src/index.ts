@@ -68,6 +68,11 @@ export interface ModuleOptions {
    * only, and only with the token in the link printed at startup: a production build never contains it.
    */
   inspector: boolean
+  /**
+   * Say in the manifest that the app is a simulation, so an agent testing it may play the person (docs/design/013).
+   * Takes effect outside production only, over stores marked `simulation` (store-memory's).
+   */
+  simulation: boolean
 }
 
 const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
@@ -87,6 +92,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     exposeOnWindow: false,
     webmcp: false,
     inspector: true,
+    simulation: false,
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
@@ -184,7 +190,8 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     const basePath = options.basePath.replace(/\/+$/, "")
     addServerTemplate({
       filename: "#route-sdk/options",
-      getContents: () => `export default ${JSON.stringify({ basePath, allowedOrigins: options.allowedOrigins })}\n`,
+      getContents: () =>
+        `export default ${JSON.stringify({ basePath, allowedOrigins: options.allowedOrigins, simulation: options.simulation })}\n`,
     })
 
     const inspectorPath = `${basePath}/inspector`

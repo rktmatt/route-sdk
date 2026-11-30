@@ -47,6 +47,11 @@ export interface ManifestEntry {
 export interface Manifest {
   manifest: typeof MANIFEST_VERSION
   capabilities: ManifestEntry[]
+  /**
+   * The app runs over fake data, outside production, and asked to say so (docs/design/013). An agent testing it may
+   * play the person: answer the approval dialog and fill the person's forms, through the page as a person would.
+   */
+  simulation?: true
 }
 
 function inputJsonSchema(schema: unknown): Record<string, unknown> | null {

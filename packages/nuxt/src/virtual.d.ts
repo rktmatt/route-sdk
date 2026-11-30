@@ -11,7 +11,7 @@ declare module "#route-sdk/context" {
 }
 
 declare module "#route-sdk/options" {
-  const options: { basePath: string; allowedOrigins?: string[] }
+  const options: { basePath: string; allowedOrigins?: string[]; simulation?: boolean }
   export default options
 }
 
