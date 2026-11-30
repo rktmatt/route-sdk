@@ -60,6 +60,22 @@ describe("the inspector page", () => {
     )
   })
 
+  it("shows workflows recorded after it loaded", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { store, finish } = await recorded()
+    await finish()
+    const empty = createInspector({ store: { ...store, list: async () => ({ workflows: [] }) } })
+    const inspector = createInspector({ store })
+    let current = empty
+    await open(((request: Request) => current(request)) as ReturnType<typeof createInspector>)
+    await vi.waitFor(() => expect(byId("list-note").textContent).toBe("No workflows yet."))
+
+    current = inspector
+    await vi.advanceTimersByTimeAsync(3000)
+    await vi.waitFor(() => expect(byId("list").children).toHaveLength(2))
+    vi.useRealTimers()
+  })
+
   it("switches audience", async () => {
     const { store, recovering } = await recorded()
     await open(createInspector({ store }))

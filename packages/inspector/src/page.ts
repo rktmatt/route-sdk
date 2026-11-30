@@ -329,7 +329,7 @@ const SCRIPT = `
 
   activate($("list"), function (item) { openWorkflow(item.dataset.id); });
   activate($("timeline"), function (item) { select(Number(item.dataset.seq)); });
-  $("more").addEventListener("click", function () { loadList(true); });
+  $("more").addEventListener("click", function () { state.paged = true; loadList(true); });
   $("open").addEventListener("submit", function (event) {
     event.preventDefault();
     var id = $("open-id").value.trim();
@@ -351,6 +351,13 @@ const SCRIPT = `
   });
 
   loadList(false);
+  // Workflows appear while the page is open, often in a DevTools panel that stays loaded: keep the first page of
+  // the list current while it is visible, and refresh at once when it is shown again.
+  function keepListCurrent() {
+    if (document.visibilityState === "visible" && !state.paged) loadList(false);
+  }
+  document.addEventListener("visibilitychange", keepListCurrent);
+  setInterval(keepListCurrent, 3000);
   if (location.hash.length > 1) {
     try { openWorkflow(decodeURIComponent(location.hash.slice(1))); } catch (error) {}
   }

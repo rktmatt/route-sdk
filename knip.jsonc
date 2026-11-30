@@ -18,6 +18,8 @@
         "server/utils/**/*.ts",
         "app/composables/**/*.ts",
       ],
+      // Loaded by Nuxt itself when installed; the Route SDK inspector adds its tab to it.
+      "ignoreDependencies": ["@nuxt/devtools"],
     },
     "packages/nuxt": {
       // Imported by the capabilities module the tests generate, not by source.
