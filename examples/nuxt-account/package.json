@@ -6,7 +6,7 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "prepare:nuxt": "nuxt prepare",
-    "typecheck": "nuxt prepare && vue-tsc --noEmit -p .nuxt/tsconfig.app.json",
+    "typecheck": "nuxt prepare && vue-tsc --noEmit -p .nuxt/tsconfig.app.json && vue-tsc --noEmit -p .nuxt/tsconfig.server.json",
     "test": "vitest run"
   },
   "dependencies": {
@@ -14,7 +14,6 @@
     "@route-sdk/client": "workspace:*",
     "@route-sdk/core": "workspace:*",
     "@route-sdk/nuxt": "workspace:*",
-    "@route-sdk/server": "workspace:*",
     "@route-sdk/store-memory": "workspace:*",
     "@route-sdk/test": "workspace:*",
     "@route-sdk/vue": "workspace:*",

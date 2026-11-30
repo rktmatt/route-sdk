@@ -1,23 +1,18 @@
-import type { ResolvedContext } from "@route-sdk/server"
-import { accountFor, SESSION_COOKIE, type DemoContext } from "./utils/account-store"
+import { accountFor, type DemoContext } from "./utils/account-store"
 
 /**
- * Demo only: every visitor is signed in as their own fake user, keyed by a session cookie.
- * A real app reads its session here (nuxt-auth-utils, better-auth, …).
+ * Demo only: every visitor is signed in as their own fake user, from the session the demo middleware set.
+ * A real app reads its own session here, e.g. `const { user } = await requireUserSession(event)` with nuxt-auth-utils.
  */
-export default function resolveContext(request: Request): ResolvedContext<DemoContext> {
-  const session = request.headers
-    .get("cookie")
-    ?.split(";")
-    .map((part) => part.trim().split("="))
-    .find(([name]) => name === SESSION_COOKIE)?.[1]
+export default defineRouteContext<DemoContext>((event) => {
+  const session = event.context.demoSession
   return {
     principal: {
       authenticated: true,
-      userId: session ? `demo-${session.slice(0, 8)}` : "demo-anonymous",
+      userId: `demo-${session.slice(0, 8)}`,
       // Delegation grants are bound to it: a new session ends them.
-      ...(session ? { sessionId: session } : {}),
+      sessionId: session,
     },
     ctx: { account: accountFor(session) },
   }
-}
+})

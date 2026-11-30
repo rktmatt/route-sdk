@@ -1,5 +1,5 @@
 import { createRouteHandler, MANIFEST_PATH, type RouteHandler } from "@route-sdk/server"
-import { defineEventHandler, sendWebResponse, toWebRequest, type EventHandler } from "h3"
+import { defineEventHandler, sendWebResponse, toWebRequest, type EventHandler, type H3Event } from "h3"
 import { useRuntimeConfig } from "#imports"
 import { capabilities } from "#route-sdk/capabilities"
 import context from "#route-sdk/context"
@@ -8,7 +8,10 @@ import grants from "#route-sdk/grants"
 import store from "#route-sdk/store"
 import { withBase } from "../paths.ts"
 
+const resolveContext = context
 let routeHandler: RouteHandler | undefined
+// The route handler sees a web Request; the context file gets the h3 event it came from.
+const events = new WeakMap<Request, H3Event>()
 
 // `app.baseURL` is runtime config (NUXT_APP_BASE_URL), so the handler is built on the first request.
 function handlerFor(baseURL: string): RouteHandler {
@@ -17,7 +20,15 @@ function handlerFor(baseURL: string): RouteHandler {
     basePath: withBase(baseURL, options.basePath),
     manifestPath: withBase(baseURL, MANIFEST_PATH),
     capabilities,
-    ...(context ? { context } : {}),
+    ...(resolveContext
+      ? {
+          context: (request: Request) => {
+            const event = events.get(request)
+            if (!event) throw new Error("Route SDK: a request reached the handler outside Nitro.")
+            return resolveContext(event)
+          },
+        }
+      : {}),
     ...(store ? { store } : {}),
     // A bare GrantStore, or the full grant options.
     ...(grants ? { grants: "grantContract" in grants ? { store: grants } : grants } : {}),
@@ -27,7 +38,9 @@ function handlerFor(baseURL: string): RouteHandler {
 
 // Mounted by the module on the manifest's path and on `<basePath>/**`, under `app.baseURL`.
 const handler: EventHandler = defineEventHandler(async (event) => {
-  const response = await handlerFor(useRuntimeConfig(event).app.baseURL)(toWebRequest(event))
+  const request = toWebRequest(event)
+  events.set(request, event)
+  const response = await handlerFor(useRuntimeConfig(event).app.baseURL)(request)
   if (response) return sendWebResponse(event, response)
 })
 

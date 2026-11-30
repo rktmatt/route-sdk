@@ -25,6 +25,10 @@
     "./runtime/server/inspector": {
       "types": "./dist/runtime/server/inspector.d.ts",
       "default": "./dist/runtime/server/inspector.js"
+    },
+    "./runtime/server/context": {
+      "types": "./dist/runtime/server/context.d.ts",
+      "default": "./dist/runtime/server/context.js"
     }
   },
   "scripts": {

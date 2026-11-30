@@ -4,8 +4,9 @@ declare module "#route-sdk/capabilities" {
 }
 
 declare module "#route-sdk/context" {
-  import type { RouteHandlerOptions } from "@route-sdk/server"
-  const context: RouteHandlerOptions["context"] | undefined
+  import type { ResolvedContext } from "@route-sdk/server"
+  import type { H3Event } from "h3"
+  const context: ((event: H3Event) => ResolvedContext | Promise<ResolvedContext>) | undefined
   export default context
 }
 

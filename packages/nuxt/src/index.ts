@@ -3,6 +3,7 @@ import {
   addImports,
   addPlugin,
   addServerHandler,
+  addServerImports,
   addServerTemplate,
   createResolver,
   defineNuxtModule,
@@ -20,7 +21,10 @@ import { CAPABILITY_GLOB, capabilitiesTemplate, conventionFiles, isCapabilityFil
 export interface ModuleOptions {
   /** Directory scanned for capability definitions, relative to the server dir. Each file default-exports one capability. */
   capabilitiesDir: string
-  /** File (relative to the server dir, without extension) whose default export resolves the principal from a Request. */
+  /**
+   * File (relative to the server dir, without extension) whose default export resolves the principal from the h3
+   * event. Type it with `defineRouteContext`, auto-imported in the server.
+   */
   contextFile: string
   /**
    * File (relative to the server dir, without extension) whose default export is an `ExecutionStore`. When present,
@@ -186,6 +190,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       webmcp: options.webmcp,
     }
     addPlugin(resolver.resolve("./runtime/plugin"))
+    addServerImports([{ name: "defineRouteContext", from: resolver.resolve("./runtime/server/context") }])
     addImports([
       { name: "useSurface", from: "@route-sdk/vue" },
       { name: "useCapability", from: "@route-sdk/vue" },
