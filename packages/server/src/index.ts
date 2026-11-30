@@ -37,7 +37,7 @@ export type { ActResponse, DiscoverEntry }
 export { createMemoryEventBus, type EventBus, type ServerEvent } from "./events.ts"
 export { sseStream, type SseOptions, type SseSink } from "./sse.ts"
 export type { GrantOptions } from "./grants.ts"
-export { foldWorkflow, type EngineState, type OpenHandoff } from "./workflows.ts"
+export { foldWorkflow, type EngineState, type OpenHandoff, type StepRecord } from "./workflows.ts"
 
 export interface ResolvedContext<Context = unknown> {
   principal: Omit<Principal, "actor">
@@ -382,7 +382,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         evaluate,
         completed: publishCompleted,
         onError: (error, capability) => options.onError?.(error, capability),
-        ...(gate ? { grantActive: gate.isActive } : {}),
+        ...(gate ? { grantActive: (userId: string, grantId: string) => gate.isActive(userId, grantId) } : {}),
       })
     : undefined
 

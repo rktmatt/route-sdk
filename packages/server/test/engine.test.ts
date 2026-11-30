@@ -110,8 +110,9 @@ describe("resuming a workflow", () => {
     const reordered = defineWorkflow({
       ...checkout,
       async run(_input, wf) {
-        await wf.act(charge, {})
-        return wf.handoff(confirmPay)
+        const charged = await wf.act(charge, {})
+        await wf.handoff(confirmPay)
+        return charged
       },
     })
     const after = setup(reordered, store)
