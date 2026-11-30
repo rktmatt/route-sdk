@@ -109,3 +109,12 @@ export function buildManifest(capabilities: readonly Capability[]): Manifest {
     capabilities: [...highest.values()].filter((c) => c.owner !== "system" && c.listed !== false).map(toManifestEntry),
   }
 }
+
+/**
+ * A capability's name as an MCP or WebMCP tool: its id with `.` as `_` (`account.update-profile` →
+ * `account_update-profile`). Model APIs take tool names matching `^[a-zA-Z0-9_-]+$`, and ids hold no `_`, so the
+ * name maps back to one id (review 9.2).
+ */
+export function toolName(id: string): string {
+  return id.replaceAll(".", "_")
+}

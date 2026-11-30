@@ -1,4 +1,4 @@
-import type { ActResponse, DiscoverEntry, ToolAnnotations } from "@route-sdk/core"
+import { toolName, type ActResponse, type DiscoverEntry, type ToolAnnotations } from "@route-sdk/core"
 import { registerTools, type createAgent } from "@ui-sdk/core/agent"
 import type { RouteAgent } from "./index.ts"
 
@@ -176,7 +176,7 @@ export function registerWebMcp(deps: Deps, options: WebMcpOptions = {}): WebMcpR
     for (const entry of available) {
       register(
         {
-          name: entry.id,
+          name: toolName(entry.id),
           ...(entry.title ? { title: entry.title } : {}),
           description: toolDescription(entry),
           inputSchema: toolInputSchema(entry),

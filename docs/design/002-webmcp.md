@@ -1,6 +1,6 @@
 # 002 — WebMCP integration
 
-Status: implemented (Task 6 pending) · Date: 2026-11-25 · Spec read: WebMCP Draft Community Group Report, 24 November 2026
+Status: implemented (Task 6 pending) · Date: 2026-11-25 · Updated: 2026-11-30 (review 9.2) · Spec read: WebMCP Draft Community Group Report, 24 November 2026
 
 This document has two parts. Part A is the decision and its reasons. Part B is an implementation plan written for an agent that has not seen the design discussion. Part B is self-contained: follow it top to bottom.
 
@@ -50,8 +50,8 @@ The right column is Route SDK's product. The left column is plumbing Route SDK s
 
 ## A.5 Decisions made here
 
-1. **One WebMCP tool per available capability**, named by capability id. Dots are legal in WebMCP names. This is the idiomatic WebMCP shape: the browser's tool list *is* discovery.
-2. **One extra tool, `route_open`**, to open a capability's surface without calling it. The underscore cannot collide with capability ids, which require dotted kebab-case.
+1. **One WebMCP tool per available capability**, named by capability id with `.` as `_` (`account_update-profile`). Dots are legal in WebMCP names, but model APIs take tool names matching `^[a-zA-Z0-9_-]+$`, so `core`'s `toolName(id)` swaps them; ids hold no `_`, so a name maps back to one id (review 9.2). This is the idiomatic WebMCP shape: the browser's tool list *is* discovery.
+2. **One extra tool, `route_open`**, to open a capability's surface without calling it. It cannot collide with a capability's tool name: `route.` ids are reserved.
 3. **No `discover`, `manifest` or generic `act` tools over WebMCP.** Per-capability tools replace them. They stay on `window.routeSdk`.
 4. **Only capabilities with `available: true`** in session-aware discovery are registered. The list is refreshed after an action completes, because login and logout change it.
 5. **Handoff capabilities are registered too.** Their description says the person must finish them. Secret fields are removed from their input schema, because drafts drop them anyway.

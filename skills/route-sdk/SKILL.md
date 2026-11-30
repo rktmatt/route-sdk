@@ -29,7 +29,7 @@ Run this in the page (Orca: `orca eval --page <id> --expression '…' --json`):
 - Only `manifest`: fetch it to learn the capabilities. Use the page's own UI for actions.
 - Neither: this is not a Route SDK app. Use the browser normally.
 
-If your own browser lists the site's WebMCP tools (named by capability id, plus `route_open`), you may call them directly. They behave like `routeSdk.act` and `routeSdk.query`.
+If your own browser lists the site's WebMCP tools (named by capability id with `.` as `_`, such as `account_update-profile`, plus `route_open`), you may call them directly. They behave like `routeSdk.act` and `routeSdk.query`.
 
 Outside a browser, a site may offer an MCP server (`@route-sdk/mcp`) instead. It needs a grant the person creates in the app and gives you as a bearer token: never ask for their password. Its tools are the same capabilities. A handoff returns a `url` to give the person, and `route_resume({ workflowId })` tells you when they have finished.
 

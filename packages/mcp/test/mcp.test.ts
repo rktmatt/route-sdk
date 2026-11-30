@@ -126,23 +126,23 @@ describe("createRouteMcp", () => {
 
     const { tools } = await agent.listTools()
     expect(tools.map((t) => t.name).toSorted()).toEqual([
-      "account.change-password",
-      "account.profile",
-      "account.rename",
+      "account_change-password",
+      "account_profile",
+      "account_rename",
       "route_resume",
     ])
-    expect(tools.find((t) => t.name === "account.rename")).toMatchObject({
+    expect(tools.find((t) => t.name === "account_rename")).toMatchObject({
       title: "Rename",
       inputSchema: { type: "object", properties: { name: { type: "string" } } },
       annotations: { readOnlyHint: false },
     })
 
-    const renamed = await agent.callTool({ name: "account.rename", arguments: { name: "Ada" } })
+    const renamed = await agent.callTool({ name: "account_rename", arguments: { name: "Ada" } })
     expect(renamed.structuredContent).toEqual({ name: "Ada" })
-    const read = await agent.callTool({ name: "account.profile", arguments: {} })
+    const read = await agent.callTool({ name: "account_profile", arguments: {} })
     expect(read.structuredContent).toMatchObject({ userId: "u1", grant: expect.stringMatching(/^grant_/) })
 
-    const invalid = await agent.callTool({ name: "account.rename", arguments: { name: 1 } })
+    const invalid = await agent.callTool({ name: "account_rename", arguments: { name: 1 } })
     expect(invalid).toMatchObject({ isError: true, structuredContent: { error: { code: "invalid_input" } } })
     const outside = await agent.callTool({ name: "billing.export", arguments: {} })
     expect(outside).toMatchObject({ isError: true, structuredContent: { error: { code: "unknown_tool" } } })
@@ -151,7 +151,7 @@ describe("createRouteMcp", () => {
   it("hands a user-owned action back with a link, and reads its workflow", async () => {
     const { mcp, connect } = setup()
     const agent = await connectAgent(mcp, await connect(["account.*"]))
-    const handoff = await agent.callTool({ name: "account.change-password", arguments: {} })
+    const handoff = await agent.callTool({ name: "account_change-password", arguments: {} })
     expect(handoff.isError).toBeFalsy()
     const content = handoff.structuredContent as { url: string; workflowId: string; reason: string }
     expect(content).toMatchObject({ status: "handoff", reason: "user-owned", url: `${ORIGIN}/settings/password` })
@@ -170,7 +170,7 @@ describe("createRouteMcp", () => {
     const { mcp } = setup()
     const agent = await connectAgent(mcp, "not-a-grant")
     expect((await agent.listTools()).tools.map((t) => t.name)).toEqual(["route_resume"])
-    const call = await agent.callTool({ name: "account.profile", arguments: {} })
+    const call = await agent.callTool({ name: "account_profile", arguments: {} })
     expect(call.isError).toBe(true)
   })
 })

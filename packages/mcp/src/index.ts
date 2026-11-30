@@ -4,6 +4,7 @@ import {
   createWorkflowFold,
   DEFAULT_BASE_PATH,
   GRANT_HEADER,
+  toolName,
   type ActResponse,
   type DiscoverEntry,
   type ProjectedEvent,
@@ -146,7 +147,7 @@ export function createRouteMcp(options: RouteMcpOptions): (request: Request) => 
     mcp.setRequestHandler("tools/list", async () => ({
       tools: [
         ...(await tools()).map((entry): Tool => ({
-          name: entry.id,
+          name: toolName(entry.id),
           ...(entry.title ? { title: entry.title } : {}),
           description:
             entry.mode === "handoff"
@@ -180,7 +181,7 @@ export function createRouteMcp(options: RouteMcpOptions): (request: Request) => 
         return { content: text(state), structuredContent: { ...state } }
       }
 
-      const entry = (await tools()).find((t) => t.id === name)
+      const entry = (await tools()).find((t) => toolName(t.id) === name)
       if (!entry) return refusal("unknown_tool", `No tool named "${name}" for this grant.`)
       const response = await call(entry.kind === "action" ? "/act" : "/query", {
         body: { capability: entry.id, input: args },

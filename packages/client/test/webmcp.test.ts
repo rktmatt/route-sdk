@@ -1,3 +1,4 @@
+import { toolName } from "@route-sdk/core"
 import type { DiscoverEntry } from "@route-sdk/core"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createRouteRuntime, type RouteRuntimeOptions } from "../src/index.ts"
@@ -138,8 +139,9 @@ describe("registerWebMcp", () => {
     const { runtime } = setup(discovering(profile, updateProfile, admin))
     await runtime.webmcp!.refresh()
 
-    expect(context.names()).toEqual(["account.profile", "account.update-profile"])
-    expect(context.tool("account.update-profile")!.annotations).toEqual(updateProfile.annotations)
+    // Model APIs take tool names without dots (`^[a-zA-Z0-9_-]+$`): `.` becomes `_` (review 9.2).
+    expect(context.names()).toEqual(["account_profile", "account_update-profile"])
+    expect(context.tool("account_update-profile")!.annotations).toEqual(updateProfile.annotations)
   })
 
   it("describes a handoff and leaves its secret fields out", async () => {
@@ -147,7 +149,7 @@ describe("registerWebMcp", () => {
     const { runtime } = setup(discovering(changePassword))
     await runtime.webmcp!.refresh()
 
-    const tool = context.tool("account.change-password")!
+    const tool = context.tool("account_change-password")!
     expect(tool.description).toMatch(/must finish this themselves/)
     expect(Object.keys(tool.inputSchema!.properties as object)).toEqual(["note"])
     expect(tool.inputSchema!.required).toEqual(["note"])
@@ -157,7 +159,7 @@ describe("registerWebMcp", () => {
     const context = fakeModelContext()
     const { runtime } = setup(discovering(entry({ id: "a.none", inputSchema: null })))
     await runtime.webmcp!.refresh()
-    expect(context.tool("a.none")!.inputSchema).toEqual({ type: "object", properties: {} })
+    expect(context.tool("a_none")!.inputSchema).toEqual({ type: "object", properties: {} })
   })
 
   it("runs an action as the agent", async () => {
@@ -169,7 +171,7 @@ describe("registerWebMcp", () => {
     await runtime.webmcp!.refresh()
 
     const result = await context
-      .tool("account.update-profile")!
+      .tool("account_update-profile")!
       .execute({ name: "Ada" }, { signal: new AbortController().signal })
 
     expect(result).toEqual({ status: "ok", output: { name: "Ada" } })
@@ -187,7 +189,7 @@ describe("registerWebMcp", () => {
     await runtime.webmcp!.refresh()
 
     await expect(
-      context.tool("account.update-profile")!.execute({}, { signal: new AbortController().signal }),
+      context.tool("account_update-profile")!.execute({}, { signal: new AbortController().signal }),
     ).resolves.toEqual({ status: "error", error })
   })
 
@@ -214,7 +216,9 @@ describe("registerWebMcp", () => {
     )
     await runtime.webmcp!.refresh()
 
-    const result = await context.tool(changePassword.id)!.execute({}, { signal: new AbortController().signal })
+    const result = await context
+      .tool(toolName(changePassword.id))!
+      .execute({}, { signal: new AbortController().signal })
 
     expect(navigate).toHaveBeenCalledWith("/settings/security")
     expect(result).toMatchObject({ status: "handoff", surface: "password-form", components: [] })
@@ -234,7 +238,9 @@ describe("registerWebMcp", () => {
     await runtime.webmcp!.refresh()
     const later = vi.spyOn(globalThis, "setTimeout")
 
-    const result = await context.tool(changePassword.id)!.execute({}, { signal: new AbortController().signal })
+    const result = await context
+      .tool(toolName(changePassword.id))!
+      .execute({}, { signal: new AbortController().signal })
 
     expect(result).toMatchObject({ status: "handoff", reason: "user-owned" })
     expect(result).not.toHaveProperty("surface")
@@ -261,7 +267,7 @@ describe("registerWebMcp", () => {
       const context = fakeModelContext()
       const { runtime } = setup(handingOff, { webmcp: { uiTools: false }, navigate: vi.fn() })
       await runtime.webmcp!.refresh()
-      const result = await context.tool(dialogOnly.id)!.execute({})
+      const result = await context.tool(toolName(dialogOnly.id))!.execute({})
       expect(result).toMatchObject({
         status: "handoff",
         openError: expect.stringContaining("can be opened here"),
@@ -273,7 +279,7 @@ describe("registerWebMcp", () => {
       const context = fakeModelContext()
       const { runtime } = setup(handingOff)
       await runtime.webmcp!.refresh()
-      const result = await context.tool(dialogOnly.id)!.execute({})
+      const result = await context.tool(toolName(dialogOnly.id))!.execute({})
       expect(result).toMatchObject({ status: "handoff", message: expect.stringContaining("couldn't be opened here") })
       expect(result).toHaveProperty("openError")
     })
@@ -298,7 +304,7 @@ describe("registerWebMcp", () => {
       }),
     })
     await runtime.webmcp!.refresh()
-    const result = await context.tool(changePassword.id)!.execute({})
+    const result = await context.tool(toolName(changePassword.id))!.execute({})
     expect(result).toMatchObject({ message: expect.stringContaining("Its form opens for them now.") })
   })
 
@@ -309,8 +315,8 @@ describe("registerWebMcp", () => {
       "/_route/query": () => ({ status: "ok", output: 1 }),
     })
     await runtime.webmcp!.refresh()
-    expect(await context.tool(profile.id)!.execute({}, {})).toEqual({ status: "ok", output: 1 })
-    expect(await context.tool(profile.id)!.execute({})).toEqual({ status: "ok", output: 1 })
+    expect(await context.tool(toolName(profile.id))!.execute({}, {})).toEqual({ status: "ok", output: 1 })
+    expect(await context.tool(toolName(profile.id))!.execute({})).toEqual({ status: "ok", output: 1 })
   })
 
   it("replaces the tool set on refresh", async () => {
@@ -324,7 +330,7 @@ describe("registerWebMcp", () => {
     await runtime.webmcp!.refresh()
 
     expect(before.aborted).toBe(true)
-    expect(context.names()).toEqual(["account.update-profile"])
+    expect(context.names()).toEqual(["account_update-profile"])
   })
 
   it("keeps the previous tools when discovery fails", async () => {
@@ -339,7 +345,7 @@ describe("registerWebMcp", () => {
     await runtime.webmcp!.refresh()
     fail = true
     await runtime.webmcp!.refresh()
-    expect(context.names()).toEqual(["account.profile"])
+    expect(context.names()).toEqual(["account_profile"])
   })
 
   it("refreshes after an action completes", async () => {
@@ -354,11 +360,11 @@ describe("registerWebMcp", () => {
 
     entries = [profile, updateProfile]
     await runtime.call("action", "auth.login", {}, { actor: "user" })
-    expect(context.names()).toEqual(["account.profile"])
+    expect(context.names()).toEqual(["account_profile"])
     await vi.advanceTimersByTimeAsync(250)
     await runtime.webmcp!.refresh()
 
-    expect(context.names()).toEqual(["account.profile", "account.update-profile"])
+    expect(context.names()).toEqual(["account_profile", "account_update-profile"])
   })
 
   it("registers route_open for capabilities with surfaces", async () => {
@@ -400,12 +406,12 @@ describe("registerWebMcp", () => {
     const context = fakeModelContext()
     const { runtime } = setup(discovering(profile), { webmcp: true })
     await runtime.webmcp!.refresh()
-    expect(context.names()).toEqual(["account.profile", "act", "query", "snapshot"])
+    expect(context.names()).toEqual(["account_profile", "act", "query", "snapshot"])
     runtime.webmcp!.stop()
 
     const quiet = fakeModelContext()
     const other = setup(discovering(profile))
     await other.runtime.webmcp!.refresh()
-    expect(quiet.names()).toEqual(["account.profile"])
+    expect(quiet.names()).toEqual(["account_profile"])
   })
 })
