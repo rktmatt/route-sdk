@@ -95,3 +95,55 @@ describe("grant purge", () => {
     expect(await store.grantByToken("hash_g")).not.toBeNull()
   })
 })
+
+describe("snapshots", () => {
+  it("restores workflows, checkpoints and idempotency keys from a snapshot", async () => {
+    const store = createMemoryStore()
+    await store.append("a", [draft("a"), { ...draft("a"), idempotencyKey: "k" }])
+    await store.checkpoint("a", { seq: 2, state: { step: 1 } })
+    await store.append("b", [draft("b")])
+
+    // Through JSON, as a browser would keep it.
+    const restored = createMemoryStore({ initial: JSON.parse(JSON.stringify(store.snapshot())) })
+    const all = async (from: typeof store) => {
+      const events = []
+      for await (const event of from.read("a")) events.push(event)
+      return events
+    }
+    expect(await all(restored)).toEqual(await all(store))
+    expect(await restored.latest("a")).toEqual(await store.latest("a"))
+    expect((await restored.list()).workflows.map((w) => w.workflowId)).toEqual(["b", "a"])
+
+    const [replayed] = await restored.append("a", [{ ...draft("a"), idempotencyKey: "k" }])
+    expect(replayed?.seq).toBe(2)
+    const [next] = await restored.append("b", [draft("b")])
+    expect(next?.seq).toBe(2)
+    expect((await restored.list()).workflows.map((w) => w.workflowId)).toEqual(["b", "a"])
+  })
+
+  it("restores grants and tickets from a snapshot", async () => {
+    const store = createMemoryGrantStore()
+    const grant = {
+      id: "grant_1",
+      tokenHash: "h1",
+      userId: "u1",
+      sessionId: "s1",
+      binding: "session" as const,
+      agent: { name: "Agent" },
+      scopes: ["account.*"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      expiresAt: "2999-01-01T00:00:00.000Z",
+    }
+    await store.createGrant(grant)
+    await store.createTicket({
+      hash: "t1",
+      sessionId: "s1",
+      capability: "account.rename",
+      expiresAt: "2999-01-01T00:00:00.000Z",
+    })
+
+    const restored = createMemoryGrantStore({ initial: JSON.parse(JSON.stringify(store.snapshot())) })
+    expect(await restored.grantByToken("h1")).toEqual(grant)
+    expect(await restored.takeTicket("t1", "2026-01-01T00:00:00.000Z")).toMatchObject({ hash: "t1" })
+  })
+})

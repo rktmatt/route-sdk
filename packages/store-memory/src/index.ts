@@ -22,6 +22,13 @@ interface Workflow {
 export interface MemoryStoreOptions {
   /** Clock for `at`. Defaults to the system clock. */
   now?: () => Date
+  /** Start from a `snapshot()`, such as one a service worker kept in IndexedDB before the browser stopped it. */
+  initial?: MemoryStoreSnapshot
+}
+
+/** Everything a memory store holds, as plain data that survives `JSON.stringify` and `structuredClone`. */
+export interface MemoryStoreSnapshot {
+  workflows: { workflowId: string; events: ExecutionEvent[]; checkpoints: Checkpoint[]; touched: number }[]
 }
 
 export interface MemoryStore extends ExecutionStore {
@@ -29,6 +36,8 @@ export interface MemoryStore extends ExecutionStore {
   list(options?: ListOptions): Promise<WorkflowPage>
   /** Forget every workflow. Subscriptions stay open. */
   clear(): void
+  /** A copy of every workflow, to pass back as `initial`. */
+  snapshot(): MemoryStoreSnapshot
 }
 
 /**
@@ -39,6 +48,18 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
   const now = options.now ?? (() => new Date())
   const workflows = new Map<string, Workflow>()
   let appends = 0
+  for (const saved of options.initial?.workflows ?? []) {
+    const events = structuredClone(saved.events)
+    const byKey = new Map(events.flatMap((e) => (e.idempotencyKey ? [[e.idempotencyKey, e] as const] : [])))
+    workflows.set(saved.workflowId, {
+      events,
+      byKey,
+      checkpoints: structuredClone(saved.checkpoints),
+      listeners: new Set(),
+      touched: saved.touched,
+    })
+    appends = Math.max(appends, saved.touched)
+  }
 
   const workflowOf = (id: string): Workflow => {
     let workflow = workflows.get(id)
@@ -148,6 +169,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       }
     },
 
+    snapshot() {
+      return {
+        workflows: [...workflows]
+          .filter(([, workflow]) => workflow.events.length || workflow.checkpoints.length)
+          .map(([workflowId, { events, checkpoints, touched }]) => ({
+            workflowId,
+            events: structuredClone(events),
+            checkpoints: structuredClone(checkpoints),
+            touched,
+          })),
+      }
+    },
+
     clear() {
       for (const workflow of workflows.values()) {
         workflow.events = []
@@ -159,4 +193,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
 }
 
 export { createMemoryIdempotencyStore } from "./idempotency.ts"
-export { createMemoryGrantStore, type MemoryGrantStore, type MemoryGrantStoreOptions } from "./grants.ts"
+export {
+  createMemoryGrantStore,
+  type MemoryGrantStore,
+  type MemoryGrantStoreOptions,
+  type MemoryGrantStoreSnapshot,
+} from "./grants.ts"

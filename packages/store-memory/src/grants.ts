@@ -3,6 +3,14 @@ import { GRANT_STORE_CONTRACT, type GrantStore, type StoredGrant, type StoredTic
 export interface MemoryGrantStore extends GrantStore {
   /** Forget every grant and ticket. */
   clear(): void
+  /** A copy of every grant and ticket, to pass back as `initial`. */
+  snapshot(): MemoryGrantStoreSnapshot
+}
+
+/** Everything a memory grant store holds, as plain data. Tokens and tickets are in it only as their hashes. */
+export interface MemoryGrantStoreSnapshot {
+  grants: StoredGrant[]
+  tickets: StoredTicket[]
 }
 
 export interface MemoryGrantStoreOptions {
@@ -13,6 +21,8 @@ export interface MemoryGrantStoreOptions {
   retainEndedGrantsMs?: number
   /** Clock for the purge. Defaults to the system clock. */
   now?: () => Date
+  /** Start from a `snapshot()`, such as one a service worker kept in IndexedDB. */
+  initial?: MemoryGrantStoreSnapshot
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -24,6 +34,8 @@ const DAY = 24 * 60 * 60 * 1000
 export function createMemoryGrantStore(options: MemoryGrantStoreOptions = {}): MemoryGrantStore {
   const grants = new Map<string, StoredGrant>()
   const tickets = new Map<string, StoredTicket>()
+  for (const grant of options.initial?.grants ?? []) grants.set(grant.tokenHash, structuredClone(grant))
+  for (const ticket of options.initial?.tickets ?? []) tickets.set(ticket.hash, structuredClone(ticket))
   const retain = options.retainEndedGrantsMs ?? 30 * DAY
   const clock = options.now ?? (() => new Date())
   const byId = (id: string) => [...grants.values()].find((grant) => grant.id === id)
@@ -86,6 +98,10 @@ export function createMemoryGrantStore(options: MemoryGrantStoreOptions = {}): M
       const ticket = tickets.get(hash)
       tickets.delete(hash)
       return ticket && Date.parse(ticket.expiresAt) > Date.parse(now) ? ticket : null
+    },
+
+    snapshot() {
+      return { grants: structuredClone([...grants.values()]), tickets: structuredClone([...tickets.values()]) }
     },
 
     clear() {
