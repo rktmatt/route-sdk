@@ -13,6 +13,11 @@ export interface SseOptions {
   heartbeatMs?: number
   /** The request's signal: the stream ends when the client goes away. */
   signal?: AbortSignal
+  /**
+   * Bytes the stream may hold for a client that isn't reading. Past it the stream ends, rather than growing in
+   * the server's memory. Defaults to 1 MB.
+   */
+  maxBufferedBytes?: number
 }
 
 /**
@@ -28,12 +33,13 @@ export function sseStream(
   let cleanup: (() => void) | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined
-  let nextId = 0
 
   const write = (text: string) => {
     if (ended.signal.aborted || !controller) return
     try {
       controller.enqueue(encoder.encode(text))
+      // A client that stopped reading: end the stream instead of queueing without bound.
+      if ((controller.desiredSize ?? 0) < 0) end()
     } catch {
       end()
     }
@@ -57,28 +63,38 @@ export function sseStream(
 
   const sink: SseSink = {
     send(event, data) {
-      write(`id: ${++nextId}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      // No `id:` line: clients resume with their own cursor (a workflow's `after=seq`), not Last-Event-ID.
+      write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     },
     close: end,
     signal: ended.signal,
   }
 
-  const body = new ReadableStream<Uint8Array>({
-    async start(streamController) {
-      controller = streamController
-      if (options.signal?.aborted) return end()
-      options.signal?.addEventListener("abort", end, { once: true })
-      // Flushes the headers through proxies that wait for the first bytes.
-      write(": open\n\n")
-      heartbeat = setInterval(() => write(": ping\n\n"), options.heartbeatMs ?? 15_000)
-      const returned = await start(sink)
-      if (typeof returned === "function") {
-        if (ended.signal.aborted) returned()
-        else cleanup = returned
-      }
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async start(streamController) {
+        controller = streamController
+        if (options.signal?.aborted) return end()
+        options.signal?.addEventListener("abort", end, { once: true })
+        // Flushes the headers through proxies that wait for the first bytes.
+        write(": open\n\n")
+        heartbeat = setInterval(() => write(": ping\n\n"), options.heartbeatMs ?? 15_000)
+        let returned: void | (() => void)
+        try {
+          returned = await start(sink)
+        } catch (error) {
+          console.error("Route SDK: a stream failed to start.", error)
+          return end()
+        }
+        if (typeof returned === "function") {
+          if (ended.signal.aborted) returned()
+          else cleanup = returned
+        }
+      },
+      cancel: end,
     },
-    cancel: end,
-  })
+    new ByteLengthQueuingStrategy({ highWaterMark: options.maxBufferedBytes ?? 1024 * 1024 }),
+  )
 
   return new Response(body, {
     headers: {
