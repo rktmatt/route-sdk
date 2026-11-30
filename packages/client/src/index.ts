@@ -167,7 +167,11 @@ export interface OpenResult {
   components: AgentComponent[]
 }
 
-export type CapabilityActResult = ActResponse & { opened?: OpenResult }
+/**
+ * `opened`: the surface the handoff opened. `openError`: why it couldn't open here, though the server handed off;
+ * the person can still finish it in the app.
+ */
+export type CapabilityActResult = ActResponse & { opened?: OpenResult; openError?: string }
 
 /** The object an agent sees. It never runs anything as the user. */
 export interface RouteAgent {
@@ -809,14 +813,22 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
   const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
+  /** The surface `open` would use, or why none can open here. */
+  function openable(capabilityId: string, candidates: Surface[] | undefined): Surface | Error {
+    if (!candidates?.length) return new Error(`Capability "${capabilityId}" has no surface to open.`)
+    const withOpener = candidates.find((s) => s.kind !== "page" && surfaces.get(s.id)?.[s.kind])
+    return (
+      withOpener ??
+      candidates.find((s) => s.href) ??
+      new Error(`No surface of "${capabilityId}" can be opened here: register an opener or give it an href.`)
+    )
+  }
+
   async function open(capabilityId: string, known?: Surface[]): Promise<OpenResult> {
     const candidates = known ?? (await manifest()).capabilities.find((c) => c.id === capabilityId)?.surfaces
-    if (!candidates?.length) throw new Error(`Capability "${capabilityId}" has no surface to open.`)
-
-    const withOpener = candidates.find((s) => s.kind !== "page" && surfaces.get(s.id)?.[s.kind])
-    const surface = withOpener ?? candidates.find((s) => s.href)
-    if (!surface)
-      throw new Error(`No surface of "${capabilityId}" can be opened here: register an opener or give it an href.`)
+    const surface = openable(capabilityId, candidates)
+    if (surface instanceof Error) throw surface
+    const withOpener = surface.kind !== "page" && surfaces.get(surface.id)?.[surface.kind] ? surface : undefined
 
     // On-page only: a surface opened again brings back its components under the refs they had when it closed.
     const before = new Set(
@@ -868,6 +880,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (handedOff === input.capability) await storeDraft(input.capability, input.input)
     if (input.open === false) return result
     if (input.open === "deferred") {
+      // Say now if it can't open: the caller won't hear about it later.
+      const surface = openable(handedOff, result.surfaces)
+      if (surface instanceof Error) return { ...result, openError: surface.message }
       setTimeout(() => {
         open(handedOff, result.surfaces)
           .then((opened) => handoffOpened(handedOff, opened.surface.id, result.workflowId))
@@ -876,9 +891,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       return result
     }
 
-    const opened = await open(handedOff, result.surfaces)
-    handoffOpened(handedOff, opened.surface.id, result.workflowId)
-    return { ...result, opened }
+    // The server handed off either way: a surface that can't open here doesn't make the call fail.
+    try {
+      const opened = await open(handedOff, result.surfaces)
+      handoffOpened(handedOff, opened.surface.id, result.workflowId)
+      return { ...result, opened }
+    } catch (error) {
+      return { ...result, openError: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   async function storeDraft(capability: string, input: unknown): Promise<void> {

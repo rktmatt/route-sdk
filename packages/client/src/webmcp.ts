@@ -9,7 +9,8 @@ export interface WebMcpTool {
   description: string
   inputSchema?: Record<string, unknown>
   annotations?: Partial<ToolAnnotations>
-  execute: (input: Record<string, unknown>, options: { signal: AbortSignal }) => Promise<unknown>
+  /** WebMCP passes a client object, which may carry no `signal`. */
+  execute: (input: Record<string, unknown>, client?: { signal?: AbortSignal }) => Promise<unknown>
 }
 
 /** The part of WebMCP's `ModelContext` Route SDK uses. */
@@ -49,18 +50,27 @@ export function toolInputSchema(entry: DiscoverEntry): Record<string, unknown> {
   return result
 }
 
-/** What `execute` resolves with. Expected failures resolve too: a rejection reaches the agent without its message. */
+/**
+ * What `execute` resolves with. Expected failures resolve too: a rejection reaches the agent without its message.
+ * A handoff's message says what happened to its form: open, opening, or not openable here.
+ */
 export function toolResult(
-  response: ActResponse & { opened?: { surface: { id: string }; components: unknown[] } },
+  response: ActResponse & { opened?: { surface: { id: string }; components: unknown[] }; openError?: string },
+  label?: string,
 ): unknown {
   if (response.status === "ok") return { status: "ok", output: response.output }
   if (response.status === "error") return { status: "error", error: response.error }
+  const form = response.opened
+    ? "Its form is open for them."
+    : response.openError
+      ? `Its form couldn't be opened here: tell them to finish "${label ?? response.capability}" in the app.`
+      : "Its form opens for them now."
   return {
     status: "handoff",
     reason: response.reason,
-    message:
-      "This needs the person. Its form is open for them. Do not retry or look for another way. Tell them what is left to do.",
+    message: `This needs the person. ${form} Do not retry or look for another way. Tell them what is left to do.`,
     ...(response.opened ? { surface: response.opened.surface.id, components: response.opened.components } : {}),
+    ...(response.openError ? { openError: response.openError } : {}),
   }
 }
 
@@ -123,19 +133,21 @@ export function registerWebMcp(deps: Deps, options: WebMcpOptions = {}): WebMcpR
       })
   }
 
-  async function execute(entry: DiscoverEntry, input: unknown, signal: AbortSignal): Promise<unknown> {
+  async function execute(entry: DiscoverEntry, input: unknown, signal: AbortSignal | undefined): Promise<unknown> {
+    const cancel = signal ? { signal } : {}
     try {
-      if (entry.kind === "query") return toolResult(await deps.agent.query({ capability: entry.id, input, signal }))
+      if (entry.kind === "query") return toolResult(await deps.agent.query({ capability: entry.id, input, ...cancel }))
       return toolResult(
         await deps.agent.act({
           capability: entry.id,
           input,
-          signal,
+          ...cancel,
           open: deps.navigatesInPlace ? true : "deferred",
         }),
+        entry.title ?? entry.id,
       )
     } catch (error) {
-      return { status: "error", error: { code: "internal", message: errorMessage(error) } }
+      return { status: "error", error: { code: "internal_error", message: errorMessage(error) } }
     }
   }
 
@@ -169,7 +181,7 @@ export function registerWebMcp(deps: Deps, options: WebMcpOptions = {}): WebMcpR
           description: toolDescription(entry),
           inputSchema: toolInputSchema(entry),
           annotations: entry.annotations,
-          execute: (input, { signal: callSignal }) => execute(entry, input, callSignal),
+          execute: (input, client) => execute(entry, input, client?.signal),
         },
         signal,
       )

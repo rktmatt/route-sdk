@@ -71,6 +71,7 @@ The right column is Route SDK's product. The left column is plumbing Route SDK s
 ## A.6 Later, not in this plan
 
 - When WebMCP ships stable, the `route-sdk` skill could call `document.modelContext.getTools()` and `executeTool()` instead of `window.routeSdk`, and the bridge could shrink to a dev tool.
+- **Waiting for the person instead of stopping the agent** (review 5.15). WebMCP passes `execute` a client with `requestUserInteraction(callback)`. A handoff tool could use it to keep the call open while the person finishes the form, then resolve with the outcome, instead of telling the agent to stop. Needs a browser that implements it, and a timeout for a person who walks away.
 - `outputSchema` per capability (core has no output schema yet).
 - Tagging `agent.called` events with `via: "webmcp"` for the dev activity panel.
 - Proposing the manifest to the WebMCP Community Group as declarative discovery.

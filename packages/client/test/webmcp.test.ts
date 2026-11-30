@@ -241,6 +241,78 @@ describe("registerWebMcp", () => {
     expect(later).toHaveBeenCalledWith(expect.any(Function), 0)
   })
 
+  describe("a handoff whose form can't open here", () => {
+    const dialogOnly = {
+      ...changePassword,
+      title: "Change password",
+      surfaces: [{ id: "password-dialog", kind: "modal" as const }],
+    }
+    const handingOff = {
+      ...discovering(dialogOnly),
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: dialogOnly.id,
+        surfaces: dialogOnly.surfaces,
+      }),
+    }
+
+    it("is still a handoff, and says so, when navigation stays in the page", async () => {
+      const context = fakeModelContext()
+      const { runtime } = setup(handingOff, { webmcp: { uiTools: false }, navigate: vi.fn() })
+      await runtime.webmcp!.refresh()
+      const result = await context.tool(dialogOnly.id)!.execute({})
+      expect(result).toMatchObject({
+        status: "handoff",
+        openError: expect.stringContaining("can be opened here"),
+        message: expect.stringContaining('tell them to finish "Change password" in the app'),
+      })
+    })
+
+    it("is still a handoff, and says so, before a full page load", async () => {
+      const context = fakeModelContext()
+      const { runtime } = setup(handingOff)
+      await runtime.webmcp!.refresh()
+      const result = await context.tool(dialogOnly.id)!.execute({})
+      expect(result).toMatchObject({ status: "handoff", message: expect.stringContaining("couldn't be opened here") })
+      expect(result).toHaveProperty("openError")
+    })
+
+    it("resolves through the bridge instead of rejecting", async () => {
+      const { runtime } = setup(handingOff, { navigate: vi.fn() })
+      const result = await runtime.agent.act({ capability: dialogOnly.id })
+      expect(result).toMatchObject({ status: "handoff", openError: expect.any(String) })
+      expect(result).not.toHaveProperty("opened")
+    })
+  })
+
+  it("says a deferred form is opening, not open", async () => {
+    const context = fakeModelContext()
+    const { runtime } = setup({
+      ...discovering(changePassword),
+      "/_route/act": () => ({
+        status: "handoff",
+        reason: "user-owned",
+        capability: changePassword.id,
+        surfaces: changePassword.surfaces,
+      }),
+    })
+    await runtime.webmcp!.refresh()
+    const result = await context.tool(changePassword.id)!.execute({})
+    expect(result).toMatchObject({ message: expect.stringContaining("Its form opens for them now.") })
+  })
+
+  it("runs a call whose client carries no signal", async () => {
+    const context = fakeModelContext()
+    const { runtime } = setup({
+      ...discovering(profile),
+      "/_route/query": () => ({ status: "ok", output: 1 }),
+    })
+    await runtime.webmcp!.refresh()
+    expect(await context.tool(profile.id)!.execute({}, {})).toEqual({ status: "ok", output: 1 })
+    expect(await context.tool(profile.id)!.execute({})).toEqual({ status: "ok", output: 1 })
+  })
+
   it("replaces the tool set on refresh", async () => {
     const context = fakeModelContext()
     let entries = [profile]
