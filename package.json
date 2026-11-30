@@ -13,7 +13,7 @@
     "dev:svelte": "pnpm build && pnpm --filter svelte-account dev",
     "dev:solid": "pnpm build && pnpm --filter solid-account dev",
     "dev:web": "pnpm build && pnpm --filter web-account dev",
-    "typecheck:examples": "pnpm -r --filter './examples/*' typecheck",
+    "typecheck:examples": "pnpm -r --filter './examples/*' --filter './apps/*' typecheck",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix && oxfmt",
     "format": "oxfmt",

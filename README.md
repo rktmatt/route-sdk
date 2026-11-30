@@ -55,14 +55,14 @@ pnpm dev:example  # build packages, then run the Nuxt example
 
 ## Documentation site and live demo
 
-`apps/docs` is the documentation site, built with [Docus](https://docus.dev). It extends `examples/nuxt-account` as a Nuxt layer, so the example's capabilities and pages run inside it as a live demo at `/demo`, with a panel that plays the agent. Each browser gets its own demo account.
+`apps/docs` is the documentation site, built with [Docus](https://docus.dev). It extends `examples/nuxt-account` as a Nuxt layer, so the example's capabilities and pages run inside it as a live demo at `/demo`, with a panel that plays the agent.
 
 ```sh
-pnpm --filter route-sdk-docs dev     # http://localhost:3000
-pnpm --filter route-sdk-docs build   # builds the packages, then the site (Node server output)
+pnpm --filter route-sdk-docs dev        # http://localhost:3000, the demo served by Nitro
+pnpm build && pnpm --filter route-sdk-docs generate   # the static site, in apps/docs/.output/public
 ```
 
-To deploy on Vercel or any Node host, set the project root to `apps/docs`, keep the default install command, and set `NUXT_PUBLIC_SITE_URL` to the public URL. The demo keeps accounts in memory, so they reset when the server restarts.
+The generated site is static files. Its demo server is the same `createRouteHandler`, with the example's capabilities, running in a service worker (`apps/docs/worker/`): each browser gets its own account, kept in IndexedDB. `.github/workflows/docs.yml` generates the site on every pull request and publishes it to GitHub Pages from `main`. Pages must serve it from the root, through a custom domain: Docus's agent discovery (`llms.txt`, raw Markdown) doesn't support a base path yet.
 
 ## Design
 

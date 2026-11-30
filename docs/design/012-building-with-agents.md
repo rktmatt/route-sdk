@@ -77,6 +77,6 @@ A second skill next to `skills/route-sdk`, which stays the skill for operating a
 | --- | --- | --- |
 | 1. `useCapabilityForm` | Session 5 (client internals); 2.8 for types (optional) | Medium, × 5 adapters |
 | 3. `check-surfaces` | Layer 1 (it tests what layer 1 builds), `@route-sdk/test` | Medium |
-| 4. Docs in the package | Docs site content reviewed (Session 10) | Small |
+| 4. Docs in the package | Docs site content reviewed (Session 10, done; the docs drift test guards API names) | Small |
 | 5. Build skill | Layers 1, 3, 4 exist to point to | Small |
 | 2. Dev warnings | Grows with each layer | Small, ongoing |

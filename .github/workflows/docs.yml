@@ -1,0 +1,60 @@
+name: docs
+
+# Generates the docs site on every change, and publishes it to GitHub Pages from main. The live demo's server runs
+# in a service worker (apps/docs/worker), so the site is static files only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      # Docus's agent discovery (llms.txt, raw Markdown) doesn't support a base path yet: serve from a custom domain.
+      - if: steps.pages.outputs.base_path != ''
+        run: |
+          echo "::error::GitHub Pages serves this site under '${{ steps.pages.outputs.base_path }}'. Set a custom domain in the repository's Pages settings, so it is served from the root."
+          exit 1
+      # The site imports the packages' dist.
+      - run: pnpm build
+      - run: pnpm --filter route-sdk-docs run generate
+        env:
+          NITRO_PRESET: github_pages
+          NUXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url || 'http://localhost:3000' }}
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/docs/.output/public
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

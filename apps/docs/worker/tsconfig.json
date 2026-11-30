@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["es2024", "webworker"],
+    "types": ["node"],
+    "isolatedDeclarations": false,
+    "declaration": false,
+    "allowImportingTsExtensions": true
+  },
+  "files": ["demo-worker.ts", "virtual.d.ts", "build-worker.ts"]
+}

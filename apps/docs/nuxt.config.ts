@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url"
+import { buildDemoWorker } from "./worker/build-worker"
 
 const demo = (path: string) => fileURLToPath(new URL(`../../examples/nuxt-account/${path}`, import.meta.url))
 const demoPages = demo("app/pages")
@@ -19,7 +20,20 @@ export default defineNuxtConfig({
         (plugin) => !(Array.isArray(plugin) ? plugin.some(isTailwind) : isTailwind(plugin)),
       )
     },
+    // A generated site has no server: the demo's Route SDK handler runs in a service worker instead.
+    (_options, nuxt) => {
+      if (!nuxt.options._generate) return
+      nuxt.options.runtimeConfig.public.demoWorker = true
+      nuxt.hook("nitro:build:public-assets", (nitro) => buildDemoWorker(nitro.options.output.publicDir))
+    },
   ],
+  runtimeConfig: {
+    public: { demoWorker: false },
+  },
+  nitro: {
+    // Agents that fetch the manifest directly, without the page, get the file.
+    prerender: { routes: ["/.well-known/agent-capabilities.json"] },
+  },
   compatibilityDate: "2026-11-24",
   site: {
     name: "Route SDK",
