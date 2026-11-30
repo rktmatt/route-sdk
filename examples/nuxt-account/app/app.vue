@@ -9,16 +9,17 @@ onMounted(() => start(agent, { dev }))
 </script>
 
 <template>
-  <UApp>
+  <div>
     <ClientOnly v-if="dev">
       <DevAgentDevBanner />
     </ClientOnly>
     <NuxtPage />
     <ClientOnly>
       <SurfaceModals />
+      <UiToaster />
     </ClientOnly>
     <ClientOnly v-if="dev">
       <DevAgentActivityCard />
     </ClientOnly>
-  </UApp>
+  </div>
 </template>

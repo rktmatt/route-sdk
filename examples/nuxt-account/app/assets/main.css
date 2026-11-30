@@ -1,3 +1,77 @@
 @layer ui-sdk;
 @import "tailwindcss";
-@import "@nuxt/ui";
+
+/*
+ * The design tokens. UI SDK brings behaviour and no styles: these, and the components in components/ui/, are this
+ * app's design system, owned here like shadcn's. The names follow Nuxt UI's, so the same components also render
+ * inside the docs site, whose theme defines them.
+ */
+:root {
+  --ui-primary: var(--color-emerald-600);
+  --ui-success: var(--color-emerald-600);
+  --ui-error: var(--color-red-600);
+  --ui-text: var(--color-zinc-800);
+  --ui-text-muted: var(--color-zinc-500);
+  --ui-bg: var(--color-white);
+  --ui-bg-muted: var(--color-zinc-50);
+  --ui-bg-elevated: var(--color-zinc-100);
+  --ui-bg-accented: var(--color-zinc-200);
+  --ui-border: var(--color-zinc-200);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ui-primary: var(--color-emerald-400);
+    --ui-success: var(--color-emerald-400);
+    --ui-error: var(--color-red-400);
+    --ui-text: var(--color-zinc-200);
+    --ui-text-muted: var(--color-zinc-400);
+    --ui-bg: var(--color-zinc-900);
+    --ui-bg-muted: var(--color-zinc-800);
+    --ui-bg-elevated: var(--color-zinc-800);
+    --ui-bg-accented: var(--color-zinc-700);
+    --ui-border: var(--color-zinc-700);
+  }
+}
+
+@theme inline {
+  --color-primary: var(--ui-primary);
+  --color-success: var(--ui-success);
+  --color-error: var(--ui-error);
+}
+
+@utility text-default {
+  color: var(--ui-text);
+}
+@utility text-muted {
+  color: var(--ui-text-muted);
+}
+@utility text-inverted {
+  color: var(--ui-bg);
+}
+@utility bg-default {
+  background-color: var(--ui-bg);
+}
+@utility bg-muted {
+  background-color: var(--ui-bg-muted);
+}
+@utility bg-elevated {
+  background-color: var(--ui-bg-elevated);
+}
+@utility bg-accented {
+  background-color: var(--ui-bg-accented);
+}
+@utility border-default {
+  border-color: var(--ui-border);
+}
+@utility divide-default {
+  & > :not(:last-child) {
+    border-color: var(--ui-border);
+  }
+}
+
+body {
+  background-color: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--font-sans);
+}

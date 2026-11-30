@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useCapability, useHandoffDraft } from "@route-sdk/vue"
-import { Button, type ButtonActionDetails } from "@ui-sdk/vue/button"
+import type { ButtonActionDetails } from "@ui-sdk/vue/button"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/vue/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/vue/select"
 import { Switch, SwitchThumb } from "@ui-sdk/vue/switch"
 import { ref } from "vue"
+import UiButton from "./ui/Button.vue"
 
 type Digest = "daily" | "weekly" | "never"
 const digests = [
@@ -99,13 +100,9 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
     </Field>
 
     <!-- UI SDK refuses an agent's press here: the agent prepares, the user saves. -->
-    <Button
-      data-agent-confirm="Saves the user's notification preferences"
-      class="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-inverted data-pending:opacity-60"
-      @click="submit"
-    >
+    <UiButton data-agent-confirm="Saves the user's notification preferences" class="self-start" @click="submit">
       Save preferences
-    </Button>
+    </UiButton>
     <p v-if="status" role="status" class="text-sm">{{ status }}</p>
   </form>
 </template>

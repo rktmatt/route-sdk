@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useCapability } from "@route-sdk/vue"
-import { Button, type ButtonActionDetails } from "@ui-sdk/vue/button"
+import type { ButtonActionDetails } from "@ui-sdk/vue/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/vue/field"
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/vue/password-input"
 import { ref } from "vue"
+import UiButton from "./ui/Button.vue"
 
 type Name = "current" | "next" | "confirmation"
 
@@ -88,13 +89,7 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
       <FieldError v-if="errors[field.name]" match class="text-xs text-error">{{ errors[field.name] }}</FieldError>
     </Field>
 
-    <Button
-      class="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-inverted data-pending:opacity-60"
-      pending-announcement="Changing password"
-      @click="submit"
-    >
-      Change password
-    </Button>
+    <UiButton class="self-start" pending-announcement="Changing password" @click="submit"> Change password </UiButton>
 
     <p
       v-if="status"

@@ -43,12 +43,12 @@ onMounted(() => {
         <div class="min-w-0">
           <p class="font-medium">
             {{ grant.agent.name }}
-            <UBadge v-if="grant.current" size="sm" variant="subtle" class="ml-1">This session</UBadge>
+            <UiBadge v-if="grant.current" class="ml-1">This session</UiBadge>
           </p>
           <p class="truncate text-sm text-muted">{{ grant.scopes.join(", ") }}</p>
           <p class="text-xs text-muted">Until {{ expires(grant.expiresAt) }}</p>
         </div>
-        <UButton size="sm" color="neutral" variant="outline" @click="revoke(grant.id)">Revoke</UButton>
+        <UiButton size="sm" variant="outline" @click="revoke(grant.id)">Revoke</UiButton>
       </li>
     </ul>
   </section>

@@ -11,7 +11,7 @@ const name = computed(() =>
 </script>
 
 <template>
-  <UContainer class="py-10">
+  <UiContainer class="py-10">
     <h1 class="text-2xl font-semibold">Welcome back{{ name ? `, ${name}` : "" }}</h1>
     <p class="mt-2 text-muted">Acme account. Nothing to review today.</p>
     <div class="mt-8 grid gap-4 sm:grid-cols-3">
@@ -28,5 +28,5 @@ const name = computed(() =>
         <p class="mt-1 font-medium">Today, from Paris</p>
       </div>
     </div>
-  </UContainer>
+  </UiContainer>
 </template>

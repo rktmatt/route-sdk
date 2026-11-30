@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { toast } from "@ui-sdk/vue/toast"
 import { computed, ref, watch } from "vue"
 
 // A capability's surface: the element `open()` waits for, and where a handoff gets the user's attention.
 const props = defineProps<{ id: string; capability: string }>()
 const { handoffs, dismissHandoff } = useAgentActivity()
-const toast = useToast()
 const root = ref<HTMLElement>()
 
 const handoff = computed(() => handoffs.get(props.capability))
@@ -19,9 +19,10 @@ watch(
   (active, previous) => {
     if (!active || previous) return
     root.value?.scrollIntoView({ behavior: "smooth", block: "center" })
-    toast.add({ title: "Your turn", description: message.value, color: "warning", icon: "i-lucide-hand" })
+    toast.warning("Your turn", { description: message.value })
   },
-  { flush: "post" },
+  // Immediate: a surface that mounts already handed off, such as a dialog the handoff opened, gets the toast too.
+  { flush: "post", immediate: true },
 )
 </script>
 

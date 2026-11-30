@@ -18,7 +18,7 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
 })
 
-// What CapabilityModal renders, without Nuxt UI's overlay: the form inside its surface root.
+// What CapabilityModal renders, without the dialog: the form inside its surface root.
 const Modal = defineComponent(() => () => h("div", { "data-surface": "notifications-form" }, [h(NotificationsForm)]))
 
 function setup() {
@@ -40,7 +40,7 @@ function setup() {
   sdk.runtime.registerSurface("notifications-form", {
     modal: () => {
       mounted.push(mount(Modal, { global: { plugins: [sdk] }, attachTo: document.body }))
-      return new Promise(() => {}) // Settles on close, like Nuxt UI's overlay.open().
+      return new Promise(() => {}) // An opener whose promise settles only on close.
     },
   })
   return { sdk, navigate }

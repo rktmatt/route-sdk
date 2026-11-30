@@ -1,6 +1,10 @@
+import tailwindcss from "@tailwindcss/vite"
+
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-24",
-  modules: ["@nuxt/ui", "@route-sdk/nuxt"],
+  // UI SDK for behaviour, Tailwind for looks, and the components in app/components/ui/ as the design system.
+  modules: ["@route-sdk/nuxt"],
+  vite: { plugins: [tailwindcss()] },
   css: ["~/assets/main.css", "~/assets/handoff.css"],
   routeSdk: {
     exposeOnWindow: true,

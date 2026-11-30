@@ -7,11 +7,17 @@ export default defineNuxtConfig({
   // The docs theme, then the example app as a layer: its capabilities, surfaces and pages become the live demo.
   extends: ["docus", "../../examples/nuxt-account"],
   modules: [
-    // The example's `css` uses `~`, which a layer resolves against this app. Docus brings Tailwind and Nuxt UI, so
-    // keep only the example's own styles, from its directory.
+    // The example's `css` uses `~`, which a layer resolves against this app. Docus brings Tailwind, through Nuxt UI,
+    // and defines the design tokens the example's components use: keep only the example's own styles, from its
+    // directory, and drop its Tailwind plugin.
     (_options, nuxt) => {
       nuxt.options.css = nuxt.options.css.filter((entry) => !String(entry).startsWith("~/assets/"))
       nuxt.options.css.push(demo("app/assets/handoff.css"))
+      const isTailwind = (plugin: unknown) =>
+        String((plugin as { name?: unknown } | null)?.name).startsWith("@tailwindcss/")
+      nuxt.options.vite.plugins = (nuxt.options.vite.plugins ?? []).filter(
+        (plugin) => !(Array.isArray(plugin) ? plugin.some(isTailwind) : isTailwind(plugin)),
+      )
     },
   ],
   compatibilityDate: "2026-11-24",

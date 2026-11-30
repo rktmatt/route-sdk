@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { RouteEvent } from "@route-sdk/client"
 import { useCapability, useRouteAgent } from "@route-sdk/vue"
-import { Button, type ButtonActionDetails } from "@ui-sdk/vue/button"
+import type { ButtonActionDetails } from "@ui-sdk/vue/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/vue/field"
 import { Input } from "@ui-sdk/vue/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/vue/select"
 import { onMounted, onUnmounted, ref } from "vue"
+import UiButton from "./ui/Button.vue"
 
 interface Profile {
   name: string
@@ -107,12 +108,7 @@ async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
       </Select>
     </Field>
 
-    <Button
-      class="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-inverted data-pending:opacity-60"
-      @click="submit"
-    >
-      Save profile
-    </Button>
+    <UiButton class="self-start" @click="submit"> Save profile </UiButton>
     <p v-if="status" role="status" class="text-sm text-success">{{ status }}</p>
   </form>
 </template>

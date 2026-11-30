@@ -41,6 +41,8 @@ const links = [
     <slot />
     <ClientOnly>
       <DemoAgentPanel />
+      <!-- The example's toasts: Docus's own toaster belongs to Nuxt UI. -->
+      <UiToaster />
     </ClientOnly>
   </div>
 </template>
