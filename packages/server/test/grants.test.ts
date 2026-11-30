@@ -178,6 +178,25 @@ describe("agent calls need a grant", () => {
     expect(response.status).toBe(202)
   })
 
+  it("can't approve more grants, even with *", async () => {
+    const { request, approve, asAgent, ticket } = setup()
+    const { token } = await approve(["*"])
+    // The bridge's agent: route-actor agent. Grant endpoints answer only the person.
+    const minted = await request("/grants", {
+      ...asAgent(token),
+      body: { agent: { name: "Another agent" }, scopes: ["*"] },
+    })
+    expect(minted.status).toBe(403)
+    expect((await errorOf(minted)).code).toBe("user_only")
+    expect((await request("/tickets", { ...asAgent(token), body: { capability: "route.grant" } })).status).toBe(403)
+    // route.grant is never a scope.
+    const scoped = await request("/grants", {
+      headers: { "route-ticket": await ticket("route.grant") },
+      body: { agent: { name: "Agent" }, scopes: ["route.grant"] },
+    })
+    expect(scoped.status).toBe(400)
+  })
+
   it("caps the expiry the person approves", async () => {
     const { approve } = setup()
     const { grant } = await approve(["*"], 365 * 24 * HOUR)

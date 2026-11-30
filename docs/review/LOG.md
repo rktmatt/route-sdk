@@ -36,8 +36,8 @@ Status: `done` (applied), `todo` (decided, not applied), `open` (to verify in a 
 | 1.6 | Drafts of unknown capabilities | `storeDraft` used `?.secretFields ?? []`: a capability missing from the manifest kept every field, secrets included (`client/src/index.ts:703`) | Keep nothing when the entry is missing | done |
 | 1.7 | Plain-call workflows never end | `createWorkflowFold` left a workflow of plain calls `running` after its call completed or failed; every recorded action returns a `workflowId`, and the skill's `while (running) await changed()` would wait forever | A workflow of plain calls ends with its last call once nothing waits on the person | done |
 | 1.8 | Grant `*` grows silently | `*` covered capabilities added after the person approved | Store `*` as the ids that exist at approval (`server/src/grants.ts:245-247`); prefix globs unchanged | done |
-| 1.9 | `route.grant` under `*` | Can a grant holding `*` mint more grants? (`server/src/grants.ts:174,198`) | Verify | open (Session 4) |
-| 1.10 | Grant token hashing | Tokens stored as unsalted SHA-256: fine only if tokens are ≥128 random bits | Verify `randomToken` | open (Session 4) |
+| 1.9 | `route.grant` under `*` | Can a grant holding `*` mint more grants? (`server/src/grants.ts:174,198`) | No: grant endpoints and tickets answer only `Route-Actor: user` (`user_only`), minting also needs a `route.grant` ticket, and `route.grant` is never a scope (matches no capability). Test added. `route.` ids weren't reserved, though: see 4.3 | done |
+| 1.10 | Grant token hashing | Tokens stored as unsalted SHA-256: fine only if tokens are ≥128 random bits | Yes: 32 random bytes (256 bits) from `crypto.getRandomValues`, base64url (`server/src/grants.ts:52-57`); tickets too | done |
 
 ## Session 2: `@route-sdk/nuxt` and `@route-sdk/vue`
 
@@ -84,3 +84,4 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | --- | --- | --- | --- | --- |
 | 4.1 | 0.8, worse than logged | Besides writing into another user's history, a user could answer another user's open handoff: `hasOpenHandoff(workflowId)` was true, so `handBack` closed it and resumed their workflow with the caller's principal and ctx. The victim's agent saw the workflow complete with the caller's output (`sessionsRevoked: 3`) while their own password never changed | A `workflowId` in a call must exist and belong to the caller's user, else `404 unknown_workflow`; new workflows always get `wf_<uuid>`. One check, `ownWorkflow`, shared with the history read. Tests reproduce both attacks | done |
 | 4.2 | 0.10 | An agent with a valid grant read any of the person's workflows | The engine records each workflow's first capability (`EngineState.root`); an agent's grant must cover it to read the stream or continue the workflow (`403 grant_scope`). Checkpoints written before this lack `root`, so an agent can't read those workflows: acceptable before a release | done |
+| 4.3 | `route.` ids not reserved | An app could define a capability `route.grant`, colliding with the ticket that approves grants | `defineQuery`/`defineAction` refuse ids starting with `route.` | done |

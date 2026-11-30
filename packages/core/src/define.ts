@@ -151,6 +151,10 @@ function assertId(id: string): void {
   if (!ID_PATTERN.test(id)) {
     throw new TypeError(`Invalid capability id "${id}". Use dotted kebab-case, e.g. "account.change-password".`)
   }
+  // Route SDK's own ids (`route.grant`, a ticket's capability) must never name an app's capability.
+  if (id.startsWith("route.")) {
+    throw new TypeError(`Capability id "${id}" is reserved: "route." ids belong to Route SDK. Choose another prefix.`)
+  }
 }
 
 export function defineQuery<In extends StandardSchemaV1, Out, Context = unknown>(

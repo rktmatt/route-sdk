@@ -28,4 +28,16 @@ describe("defineAction", () => {
       }),
     ).toThrow(TypeError)
   })
+
+  it("reserves route. ids for Route SDK", () => {
+    expect(() =>
+      defineAction({
+        id: "route.grant",
+        description: "x",
+        input: z.object({}),
+        permission: () => true,
+        handler: () => null,
+      }),
+    ).toThrow(/reserved/)
+  })
 })
