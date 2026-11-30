@@ -13,7 +13,8 @@ import {
   useLogger,
 } from "@nuxt/kit"
 import type { NuxtModule } from "@nuxt/schema"
-import { existsSync } from "node:fs"
+import { randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { withBase } from "./runtime/paths.ts"
 import { CAPABILITY_GLOB, capabilitiesTemplate, conventionFiles, isCapabilityFile } from "./templates.ts"
@@ -63,7 +64,7 @@ export interface ModuleOptions {
   webmcp: boolean
   /**
    * Serve the execution inspector at `<basePath>/inspector` and add a Nuxt DevTools tab for it. Under `nuxt dev`
-   * only, and only to this machine: a production build never contains it.
+   * only, and only with the token in the link printed at startup: a production build never contains it.
    */
   inspector: boolean
 }
@@ -191,6 +192,19 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       const inspector = resolver.resolve("./runtime/server/inspector")
       addServerHandler({ route: inspectorPath, handler: inspector })
       addServerHandler({ route: `${inspectorPath}/**`, handler: inspector })
+      // Kept in the build dir, so a restart (a new capability file) doesn't sign the open page out (review 8.7).
+      const tokenFile = join(nuxt.options.buildDir, "route-sdk", "inspector-token")
+      let token = existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : ""
+      if (!/^\w{32,}$/.test(token)) {
+        token = randomBytes(16).toString("hex")
+        mkdirSync(join(nuxt.options.buildDir, "route-sdk"), { recursive: true })
+        writeFileSync(tokenFile, token, { mode: 0o600 })
+      }
+      nuxt.options.runtimeConfig.routeSdkInspector = { token }
+      const entry = `${withBase(nuxt.options.app.baseURL, inspectorPath)}?token=${token}`
+      nuxt.hook("listen", (_server, listener: { url?: string }) => {
+        logger.info(`Inspector: ${listener.url ? new URL(entry, listener.url).href : entry}`)
+      })
       // A hook of @nuxt/devtools, typed only when its kit is installed.
       const hook = nuxt.hook as unknown as (name: string, run: (tabs: unknown[]) => void) => void
       hook("devtools:customTabs", (tabs) => {
@@ -198,7 +212,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
           name: "route-sdk",
           title: "Route SDK",
           icon: "carbon:flow-data",
-          view: { type: "iframe", src: withBase(nuxt.options.app.baseURL, inspectorPath) },
+          view: { type: "iframe", src: entry },
         })
       })
     }

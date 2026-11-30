@@ -48,7 +48,7 @@ const isCapability = (value: unknown): value is Capability =>
  * The app's `paths` as jiti aliases: `"~~/*": ["../*"]` gives `~~` → the app's root. Paths into `node_modules` are
  * left out: packages resolve as they do at run time, and Nuxt maps some to their type folders.
  */
-export function aliasesOf(cwd: string, tsconfig?: string): Record<string, string> {
+function aliasesOf(cwd: string, tsconfig?: string): Record<string, string> {
   const nuxt = join(cwd, ".nuxt", "tsconfig.server.json")
   const found = tsconfig
     ? { path: resolve(cwd, tsconfig), config: parseTsconfig(resolve(cwd, tsconfig)) }

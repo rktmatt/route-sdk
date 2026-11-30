@@ -22,6 +22,11 @@ export interface InspectorOptions {
   store: ExecutionStore
   /** The path the inspector answers under. Defaults to `/_route/inspector`. */
   path?: string
+  /**
+   * The secret every request needs, in the link (`?token=`) or the cookie it is traded for. Defaults to a random one
+   * per process: open `inspector.entry`. `false` turns it off, for a mount that is reachable from this machine only.
+   */
+  token?: string | false
 }
 
 /** What the mount knows about the connection, beyond the request. */
@@ -34,6 +39,26 @@ export type InspectorHandler = ((request: Request, info?: InspectorRequestInfo) 
   /** Whether a path is the inspector's: a cheap check before building a `Request`. */
   matches(pathname: string): boolean
   readonly path: string
+  /** The link to open: the path, with the token. Print it where the developer sees it. */
+  readonly entry: string
+}
+
+const COOKIE = "route_sdk_inspector"
+
+/** Compares in time that doesn't depend on where the strings differ. */
+function sameSecret(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= (a.codePointAt(i) ?? 0) ^ (b.codePointAt(i) ?? 0)
+  return diff === 0
+}
+
+function cookieOf(request: Request, name: string): string | undefined {
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const [key, ...value] = part.trim().split("=")
+    if (key === name) return value.join("=")
+  }
+  return undefined
 }
 
 /** The rebuild at one seq (docs/design/009 §2). */
@@ -110,11 +135,13 @@ function compareResume(checkpoint: Checkpoint, events: ProjectedEvent[]): NonNul
 /**
  * The execution inspector as a fetch handler: a page and its JSON API (docs/design/009). It only reads, and only
  * answers `GET` from this machine: requests whose `Host` isn't a loopback name, or, when the mount passes it, whose
- * remote address isn't loopback. Under `NODE_ENV=production` it answers nothing. It shows every person's history,
- * secrets aside: mount it in development only.
+ * remote address isn't loopback, are refused. Every request also needs the token, from the link `inspector.entry`
+ * then a cookie. Under `NODE_ENV=production` it answers nothing. It shows every person's history, secrets aside:
+ * mount it in development only.
  *
  * ```ts
  * const inspector = createInspector({ store })
+ * console.log(`Inspector: http://localhost:3000${inspector.entry}`)
  * // in a dev server: const response = await inspector(request, { remoteAddress })
  * ```
  */
@@ -122,6 +149,8 @@ export function createInspector(options: InspectorOptions): InspectorHandler {
   const { store } = options
   const path = (options.path ?? INSPECTOR_PATH).replace(/\/+$/, "")
   const api = `${path}/api/workflows`
+  const token = options.token === false ? undefined : (options.token ?? crypto.randomUUID().replaceAll("-", ""))
+  const entry = token ? `${path}?token=${encodeURIComponent(token)}` : path
 
   const matches = (pathname: string) => pathname === path || pathname.startsWith(`${path}/`)
 
@@ -138,6 +167,25 @@ export function createInspector(options: InspectorOptions): InspectorHandler {
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } })
+    }
+    // The Host header and, behind a dev proxy, the address prove nothing: a machine on the network sets the one and
+    // hides behind the other. The token does (review 8.7).
+    if (token) {
+      const given = url.searchParams.get("token")
+      if (given !== null && sameSecret(given, token)) {
+        return new Response(null, {
+          status: 303,
+          headers: {
+            location: path,
+            "set-cookie": `${COOKIE}=${token}; Path=${path}; HttpOnly; SameSite=Strict`,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+          },
+        })
+      }
+      if (!sameSecret(cookieOf(request, COOKIE) ?? "", token)) {
+        return failure(401, "no_token", "Open the inspector from the link the dev server printed: it holds the token.")
+      }
     }
 
     if (url.pathname === path || url.pathname === `${path}/`) {
@@ -208,7 +256,7 @@ export function createInspector(options: InspectorOptions): InspectorHandler {
     return json({ workflowId, audience, events, checkpoint })
   }
 
-  return Object.assign(handler, { matches, path })
+  return Object.assign(handler, { matches, path, entry })
 }
 
 const unknown = (workflowId: string) => failure(404, "unknown_workflow", `No events for workflow "${workflowId}".`)

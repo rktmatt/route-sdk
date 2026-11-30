@@ -28,7 +28,7 @@ describe("the inspector page", () => {
   it("lists workflows, opens one, and rebuilds at the selected event", async () => {
     const { store, recovering, finish } = await recorded()
     await finish()
-    await open(createInspector({ store }))
+    await open(createInspector({ token: false, store }))
 
     await vi.waitFor(() => expect(byId("list").children).toHaveLength(2))
     const item = [...byId("list").children].find((li) => (li as HTMLElement).dataset.id === recovering) as HTMLElement
@@ -46,7 +46,7 @@ describe("the inspector page", () => {
   it("shows redacted fields by name, and data as text, never as markup", async () => {
     const { store, recovering, finish } = await recorded()
     await finish()
-    await open(createInspector({ store }))
+    await open(createInspector({ token: false, store }))
     ;(byId("open-id") as HTMLInputElement).value = recovering
     byId("open").dispatchEvent(new Event("submit", { cancelable: true }))
 
@@ -64,8 +64,8 @@ describe("the inspector page", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { store, finish } = await recorded()
     await finish()
-    const empty = createInspector({ store: { ...store, list: async () => ({ workflows: [] }) } })
-    const inspector = createInspector({ store })
+    const empty = createInspector({ token: false, store: { ...store, list: async () => ({ workflows: [] }) } })
+    const inspector = createInspector({ token: false, store })
     let current = empty
     await open(((request: Request) => current(request)) as ReturnType<typeof createInspector>)
     await vi.waitFor(() => expect(byId("list-note").textContent).toBe("No workflows yet."))
@@ -78,7 +78,7 @@ describe("the inspector page", () => {
 
   it("switches audience", async () => {
     const { store, recovering } = await recorded()
-    await open(createInspector({ store }))
+    await open(createInspector({ token: false, store }))
     ;(byId("open-id") as HTMLInputElement).value = recovering
     byId("open").dispatchEvent(new Event("submit", { cancelable: true }))
     await vi.waitFor(() => expect(byId("workflow").hidden).toBe(false))
@@ -90,7 +90,7 @@ describe("the inspector page", () => {
 
   it("says when a workflow doesn't exist", async () => {
     const { store } = await recorded()
-    await open(createInspector({ store }))
+    await open(createInspector({ token: false, store }))
     ;(byId("open-id") as HTMLInputElement).value = "wf_<b>nope</b>"
     byId("open").dispatchEvent(new Event("submit", { cancelable: true }))
     await vi.waitFor(() => expect(byId("error").textContent).toContain('No events for workflow "wf_<b>nope</b>"'))

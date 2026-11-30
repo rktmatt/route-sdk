@@ -1,6 +1,6 @@
 # 009 — Execution inspector
 
-Status: accepted · Date: 2026-11-26 · Plan: [003 Step 11](./003-remaining-work-plan.md#step-11--execution-inspector)
+Status: accepted · Date: 2026-11-26 · Updated: 2026-11-30 (review 8.7) · Plan: [003 Step 11](./003-remaining-work-plan.md#step-11--execution-inspector)
 
 A local page for reading what a store recorded: a list of workflows, the timeline of each, what each audience sees of it, and the state the engine would resume from. 001 §14 requires that it runs locally against any `ExecutionStore`, with no hosted service.
 
@@ -55,6 +55,7 @@ The inspector reads the `system` projection of every workflow, which holds every
 - It answers only `GET`.
 - It refuses when `NODE_ENV` is `production`.
 - It refuses a `Host` header that isn't `localhost`, `127.0.0.1`, `[::1]` or a `.localhost` name, which stops DNS rebinding. When the mount passes the socket's remote address, a non-loopback address is refused too.
+- Neither keeps out another machine once the dev server listens on the network: it sets `Host: localhost`, and behind `nuxt dev`'s proxy the address is the proxy's. So every request needs a token too (review 8.7): random per process unless given, in the link `inspector.entry` (`?token=`), which is traded for an `HttpOnly`, `SameSite=Strict` cookie scoped to the inspector's path. The Nuxt module keeps it in `.nuxt/route-sdk/inspector-token`, prints the link when the server listens, and frames it in the DevTools tab.
 - The Nuxt module mounts it only under `nuxt dev`, at `<basePath>/inspector`, and adds a Nuxt DevTools tab that frames it. A production build doesn't contain it.
 - Mounting it in production behind app authorization is not offered. That is the hosted inspector's job (001 §14), and it needs retention and access control first.
 

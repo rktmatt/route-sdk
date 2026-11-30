@@ -13,11 +13,10 @@ const handler: EventHandler = defineEventHandler(async (event) => {
     event.node.res.statusCode = 404
     return "Route SDK inspector: no execution store. Add server/route-store.ts to record workflows."
   }
-  inspector ??= createInspector({
-    store,
-    path: withBase(useRuntimeConfig(event).app.baseURL, `${options.basePath}/inspector`),
-  })
-  // Under `nuxt dev` requests may come through the CLI's proxy or a socket with no address: the Host check still applies.
+  const config = useRuntimeConfig(event)
+  const { token } = (config as unknown as { routeSdkInspector: { token: string } }).routeSdkInspector
+  inspector ??= createInspector({ store, token, path: withBase(config.app.baseURL, `${options.basePath}/inspector`) })
+  // Under `nuxt dev` requests may come through the CLI's proxy or a socket with no address: the token is what holds.
   const remoteAddress = event.node.req.socket.remoteAddress
   const response = await inspector(toWebRequest(event), remoteAddress ? { remoteAddress } : {})
   if (response) return sendWebResponse(event, response)
