@@ -1,7 +1,8 @@
 name: docs
 
-# Generates the docs site on every change, and publishes it to GitHub Pages from main. The live demo's server runs
-# in a service worker (apps/docs/worker), so the site is static files only.
+# Generates the docs site on every change, and publishes it to GitHub Pages from main once the repository variable
+# DOCS_PAGES is "true" (Settings → Secrets and variables → Actions → Variables), with Pages set to "GitHub Actions"
+# and a custom domain. The live demo's server runs in a service worker (apps/docs/worker), so the site is static.
 on:
   push:
     branches: [main]
@@ -27,7 +28,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - id: pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && vars.DOCS_PAGES == 'true'
         uses: actions/configure-pages@v5
       # Docus's agent discovery (llms.txt, raw Markdown) doesn't support a base path yet: serve from a custom domain.
       - if: steps.pages.outputs.base_path != ''
@@ -40,13 +41,13 @@ jobs:
         env:
           NITRO_PRESET: github_pages
           NUXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url || 'http://localhost:3000' }}
-      - if: github.event_name != 'pull_request'
+      - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: apps/docs/.output/public
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DOCS_PAGES == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
