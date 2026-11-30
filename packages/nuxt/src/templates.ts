@@ -40,6 +40,7 @@ export function conventionFiles(options: {
   storeFile: string
   grantsFile: string
   eventsFile: string
+  idempotencyFile: string
 }): string[] {
-  return [options.contextFile, options.storeFile, options.grantsFile, options.eventsFile]
+  return [options.contextFile, options.storeFile, options.grantsFile, options.eventsFile, options.idempotencyFile]
 }

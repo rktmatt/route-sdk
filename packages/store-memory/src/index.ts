@@ -158,4 +158,5 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
   }
 }
 
+export { createMemoryIdempotencyStore } from "./idempotency.ts"
 export { createMemoryGrantStore, type MemoryGrantStore, type MemoryGrantStoreOptions } from "./grants.ts"

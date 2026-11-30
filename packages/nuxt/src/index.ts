@@ -44,6 +44,12 @@ export interface ModuleOptions {
    * in this process.
    */
   eventsFile: string
+  /**
+   * File (relative to the server dir, without extension) whose default export is an `IdempotencyStore`, such as
+   * `createPostgresIdempotencyStore(sql)`, so a retry that reaches another server instance replays the first
+   * response. Defaults to keys in each instance's memory.
+   */
+  idempotencyFile: string
   /** Path prefix for Route SDK endpoints, under `app.baseURL`. */
   basePath: string
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. */
@@ -73,6 +79,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     storeFile: "route-store",
     grantsFile: "route-grants",
     eventsFile: "route-events",
+    idempotencyFile: "route-idempotency",
     basePath: DEFAULT_BASE_PATH,
     allowedOrigins: [],
     exposeOnWindow: false,
@@ -143,6 +150,17 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       async getContents() {
         for (const dir of serverDirs) {
           const file = await resolvePath(join(dir, options.eventsFile))
+          if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
+        }
+        return "export default undefined\n"
+      },
+    })
+
+    addServerTemplate({
+      filename: "#route-sdk/idempotency",
+      async getContents() {
+        for (const dir of serverDirs) {
+          const file = await resolvePath(join(dir, options.idempotencyFile))
           if (existsSync(file)) return `export { default } from ${JSON.stringify(file)}\n`
         }
         return "export default undefined\n"

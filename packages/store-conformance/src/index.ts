@@ -10,6 +10,7 @@ import {
 import { describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 
+export { runIdempotencyStoreConformance, type IdempotencyConformanceOptions } from "./idempotency.ts"
 export { runGrantStoreConformance, type GrantConformanceOptions } from "./grants.ts"
 
 const profile = defineAction({

@@ -6,10 +6,8 @@ import {
   authorize,
   buildManifest,
   createEvent,
-  hasSecretOutput,
   isProduction,
   isWorkflow,
-  withoutSecretOutput,
   DEFAULT_BASE_PATH,
   MANIFEST_PATH,
   RouteError,
@@ -28,6 +26,7 @@ import {
 } from "@route-sdk/core"
 
 import { createMemoryEventBus, type EventBus } from "./events.ts"
+import { createIdempotency, type IdempotencyOptions } from "./idempotency.ts"
 import { createGrantGate, type GrantGate, type GrantOptions, type Refusal } from "./grants.ts"
 import { sseStream } from "./sse.ts"
 import { actorOf, createWorkflowEngine, StoreError } from "./workflows.ts"
@@ -38,6 +37,7 @@ export const WORKFLOW_HEADER = "route-workflow"
 export { ACTOR_HEADER, DEFAULT_BASE_PATH, MANIFEST_PATH }
 export type { ActResponse, DiscoverEntry }
 export { createMemoryEventBus, type EventBus, type ServerEvent } from "./events.ts"
+export type { IdempotencyOptions } from "./idempotency.ts"
 export { sseStream, type SseOptions, type SseSink } from "./sse.ts"
 export type { GrantOptions } from "./grants.ts"
 export { foldWorkflow, type EngineState, type OpenHandoff, type StepRecord } from "./workflows.ts"
@@ -61,8 +61,12 @@ export interface RouteHandlerOptions<Context = unknown> {
   context?: (request: Request) => ResolvedContext<Context> | Promise<ResolvedContext<Context>>
   /** Extra origins accepted on mutating requests, e.g. behind a proxy. The request's own origin is always accepted. */
   allowedOrigins?: readonly string[]
-  /** Idempotency-key replay window. `false` disables it. */
-  idempotency?: false | { ttlMs?: number; maxEntries?: number }
+  /**
+   * Idempotency-key replays. `ttlMs` is the replay window (24 hours); `maxEntries` caps the in-memory cache
+   * (10,000). `store` shares keys between instances (`createPostgresIdempotencyStore`); `leaseMs` (1 minute) is how
+   * long a claim waits for its call before another may run it. `false` disables replays.
+   */
+  idempotency?: false | IdempotencyOptions
   /** Called with unexpected handler errors. The caller only sees `internal_error`. */
   onError?: (error: unknown, capability: Capability) => void
   /** Carries `action.completed` to live queries. Defaults to an in-process bus. */
@@ -121,49 +125,6 @@ const grantRevoked: ActResponse = {
 const fail = (status: number, code: string, message: string, extra?: object): Response =>
   json({ status: "error", error: { code, message, ...extra } } satisfies ActResponse, status)
 
-class IdempotencyCache {
-  private entries = new Map<string, { capability: string; expires: number; response: Promise<[number, ActResponse]> }>()
-
-  constructor(
-    private ttlMs: number,
-    private maxEntries: number,
-  ) {}
-
-  run(
-    key: string,
-    capability: Capability,
-    fn: () => Promise<[number, ActResponse]>,
-  ): Promise<[number, ActResponse]> | "conflict" {
-    const now = Date.now()
-    const hit = this.entries.get(key)
-    if (hit && hit.expires > now) return hit.capability === capability.id ? hit.response : "conflict"
-
-    const response = fn()
-    // Kept for replays without its secret output: the first reply has it, a replay never does.
-    const kept = hasSecretOutput(capability)
-      ? response.then(([status, body]): [number, ActResponse] =>
-          body.status === "ok"
-            ? [status, { ...body, output: withoutSecretOutput(capability, body.output) ?? null }]
-            : [status, body],
-        )
-      : response
-    this.entries.set(key, { capability: capability.id, expires: now + this.ttlMs, response: kept })
-    // Never cache server errors, so the caller can retry with the same key.
-    void response.then(
-      ([status]) => {
-        if (status >= 500) this.entries.delete(key)
-      },
-      () => this.entries.delete(key),
-    )
-    while (this.entries.size > this.maxEntries) {
-      const oldest = this.entries.keys().next().value
-      if (oldest === undefined) break
-      this.entries.delete(oldest)
-    }
-    return response
-  }
-}
-
 function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
   // Messages and paths only: never echo the submitted values, which may be secret.
   return issues.map((issue) => {
@@ -215,13 +176,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const current = byId.get(capability.id)
     if (!current || capability.version > current.version) byId.set(capability.id, capability)
   }
-  const idempotency =
-    options.idempotency === false
-      ? undefined
-      : new IdempotencyCache(
-          options.idempotency?.ttlMs ?? 24 * 60 * 60 * 1000,
-          options.idempotency?.maxEntries ?? 10_000,
-        )
+  const idempotency = options.idempotency === false ? undefined : createIdempotency(options.idempotency)
 
   const needsPerson = [...byId.values()].filter(
     (capability) => capability.kind === "action" && (capability.owner === "user" || capability.confirm),
@@ -793,11 +748,18 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         return json(response, status, headers)
       }
       const scope = `${owner}:${actor}:${principal.grant?.id ?? ""}:${key}`
-      const pending = idempotency.run(scope, capability, execute)
-      if (pending === "conflict") {
+      const replay = await idempotency.run(scope, capability, execute)
+      if (replay === "conflict") {
         return fail(409, "idempotency_conflict", "This idempotency key was already used for another capability.")
       }
-      const [status, response] = await pending
+      if (replay === "in_progress") {
+        return fail(
+          409,
+          "idempotency_in_progress",
+          "A call with this idempotency key is still running. Retry in a moment for its response.",
+        )
+      }
+      const [status, response] = replay
       return json(response, status, headers)
     }
 

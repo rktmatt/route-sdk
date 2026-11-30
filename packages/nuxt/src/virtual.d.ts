@@ -27,6 +27,12 @@ declare module "#route-sdk/events" {
   export default events
 }
 
+declare module "#route-sdk/idempotency" {
+  import type { IdempotencyStore } from "@route-sdk/core"
+  const idempotency: IdempotencyStore | undefined
+  export default idempotency
+}
+
 declare module "#route-sdk/grants" {
   import type { GrantStore } from "@route-sdk/core"
   import type { GrantOptions } from "@route-sdk/server"

@@ -14,6 +14,7 @@ import type { Sql } from "postgres"
 import { migrate, tablesFor } from "./migrations.ts"
 
 export { createPostgresEventBus, type PostgresEventBus, type PostgresEventBusOptions } from "./bus.ts"
+export { createPostgresIdempotencyStore, type PostgresIdempotencyStoreOptions } from "./idempotency.ts"
 export { createPostgresGrantStore, type PostgresGrantStoreOptions } from "./grants.ts"
 export { migrate, SCHEMA_VERSION } from "./migrations.ts"
 

@@ -1,5 +1,5 @@
 import { defineAction, RouteError, type ExecutionStore, type ProjectedEvent, readProjected } from "@route-sdk/core"
-import { createMemoryStore } from "@route-sdk/store-memory"
+import { createMemoryIdempotencyStore, createMemoryStore } from "@route-sdk/store-memory"
 import { describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 import { createRouteHandler, WORKFLOW_HEADER } from "../src/index.ts"
@@ -236,6 +236,89 @@ describe("idempotency keys", () => {
     expect(first.output).toEqual({ id: "tok_1", token: "tk-9f2c" })
     expect(again.output).toEqual({ id: "tok_1" })
     expect(tokens).toBe(1)
+  })
+
+  describe("shared between instances", () => {
+    const slow = defineAction({
+      id: "account.slow",
+      description: "Takes a while.",
+      input: z.object({}),
+      owner: "shared",
+      permission: () => true,
+      handler: () => new Promise((resolve) => setTimeout(() => resolve({ done: ++tokens }), 30)),
+    })
+    const failing = defineAction({
+      id: "account.flaky",
+      description: "Fails once.",
+      input: z.object({}),
+      owner: "shared",
+      permission: () => true,
+      handler: () => {
+        if (++tokens === 1) throw new Error("down")
+        return { ok: true }
+      },
+    })
+    const instances = () => {
+      const store = createMemoryIdempotencyStore()
+      const instance = () => {
+        const handler = createRouteHandler({
+          capabilities: [createToken, slow, failing],
+          context: () => ({ principal: { authenticated: true, userId: "u1" }, ctx: {} }),
+          idempotency: { store },
+          onError: () => {},
+        })
+        return async (capability: string, idempotencyKey: string) => {
+          const response = (await handler(
+            new Request(`${ORIGIN}/_route/act`, {
+              method: "POST",
+              headers: { "content-type": "application/json", "route-actor": "user", origin: ORIGIN },
+              body: JSON.stringify({ capability, input: {}, idempotencyKey }),
+            }),
+          ))!
+          return { status: response.status, body: await response.json() }
+        }
+      }
+      return [instance(), instance()] as const
+    }
+
+    it("replays on another instance, without the secret output", async () => {
+      tokens = 0
+      const [a, b] = instances()
+      expect((await a("account.create-token", "k1")).body.output).toEqual({ id: "tok_1", token: "tk-9f2c" })
+      expect((await b("account.create-token", "k1")).body.output).toEqual({ id: "tok_1" })
+      expect(tokens).toBe(1)
+      expect((await b("account.slow", "k1")).body.error.code).toBe("idempotency_conflict")
+    })
+
+    it("tells a retry on another instance that the first call is still running", async () => {
+      tokens = 0
+      const [a, b] = instances()
+      const first = a("account.slow", "k2")
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const retry = await b("account.slow", "k2")
+      expect(retry.status).toBe(409)
+      expect(retry.body.error.code).toBe("idempotency_in_progress")
+      expect((await first).body).toEqual({ status: "ok", output: { done: 1 } })
+      expect((await b("account.slow", "k2")).body).toEqual({ status: "ok", output: { done: 1 } })
+      expect(tokens).toBe(1)
+    })
+
+    it("shares one run between concurrent calls on the same instance", async () => {
+      tokens = 0
+      const [a] = instances()
+      const [one, two] = await Promise.all([a("account.slow", "k3"), a("account.slow", "k3")])
+      expect([one.body, two.body]).toEqual([
+        { status: "ok", output: { done: 1 } },
+        { status: "ok", output: { done: 1 } },
+      ])
+    })
+
+    it("frees the key after a server error, so a retry runs", async () => {
+      tokens = 0
+      const [a, b] = instances()
+      expect((await a("account.flaky", "k4")).status).toBe(500)
+      expect((await b("account.flaky", "k4")).body).toEqual({ status: "ok", output: { ok: true } })
+    })
   })
 
   it("aren't shared between callers who aren't signed in", async () => {

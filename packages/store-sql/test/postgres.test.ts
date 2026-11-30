@@ -1,10 +1,15 @@
 import { createEvent } from "@route-sdk/core"
-import { runGrantStoreConformance, runStoreConformance } from "@route-sdk/store-conformance"
+import {
+  runGrantStoreConformance,
+  runIdempotencyStoreConformance,
+  runStoreConformance,
+} from "@route-sdk/store-conformance"
 import postgres from "postgres"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import {
   createPostgresEventBus,
   createPostgresGrantStore,
+  createPostgresIdempotencyStore,
   createPostgresStore,
   migrate,
   SCHEMA_VERSION,
@@ -35,6 +40,7 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
     dispose: (store) => (store as PostgresStore).close(),
   })
   runGrantStoreConformance("store-sql", { create: () => createPostgresGrantStore(sql) })
+  runIdempotencyStoreConformance("store-sql", { create: () => createPostgresIdempotencyStore(sql) })
 
   describe("store-sql", () => {
     it("holds a workflow's lock across instances, and frees it when the holder's connection drops", async () => {

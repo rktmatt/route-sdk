@@ -10,6 +10,7 @@ export interface Tables {
   channel: string
   grants: string
   tickets: string
+  idempotency: string
 }
 
 const NAME = /^[a-z_][a-z0-9_]{0,40}$/
@@ -26,6 +27,7 @@ export function tablesFor(prefix: string): Tables {
     channel: `${prefix}events`,
     grants: `${prefix}grants`,
     tickets: `${prefix}tickets`,
+    idempotency: `${prefix}idempotency`,
   }
 }
 
@@ -100,6 +102,17 @@ const MIGRATIONS: readonly string[] = [
   `,
   `
   create index {p}grants_ended on {p}grants ((least(expires_at, coalesce(revoked_at, expires_at))));
+  `,
+  `
+  create table {p}idempotency (
+    key text primary key,
+    capability text not null,
+    lease_until timestamptz not null,
+    status integer,
+    response jsonb,
+    expires_at timestamptz
+  );
+  create index {p}idempotency_free on {p}idempotency ((coalesce(expires_at, lease_until)));
   `,
 ]
 

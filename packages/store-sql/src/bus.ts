@@ -2,7 +2,7 @@ import type { EventBus, ServerEvent } from "@route-sdk/core"
 import type { Sql } from "postgres"
 
 export interface PostgresEventBusOptions {
-  /** Prefix of the `NOTIFY` channel, `<prefix>events`. Defaults to `route_sdk_`. Use the same one as the store. */
+  /** Prefix of the `NOTIFY` channel, `<prefix>bus`. Defaults to `route_sdk_`. */
   prefix?: string
 }
 
@@ -21,7 +21,8 @@ export interface PostgresEventBus extends EventBus {
  * ```
  */
 export function createPostgresEventBus(sql: Sql, options: PostgresEventBusOptions = {}): PostgresEventBus {
-  const channel = `${options.prefix ?? "route_sdk_"}events`
+  // Not `<prefix>events`: that is the execution store's channel, whose payloads are workflow ids.
+  const channel = `${options.prefix ?? "route_sdk_"}bus`
   // Each instance hears its own notifications too: they carry its id, so it skips them.
   const instance = crypto.randomUUID()
   const listeners = new Set<(event: ServerEvent) => void>()
