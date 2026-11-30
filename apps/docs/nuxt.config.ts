@@ -1,10 +1,19 @@
 import { fileURLToPath } from "node:url"
 
-const demoPages = fileURLToPath(new URL("../../examples/nuxt-account/app/pages", import.meta.url))
+const demo = (path: string) => fileURLToPath(new URL(`../../examples/nuxt-account/${path}`, import.meta.url))
+const demoPages = demo("app/pages")
 
 export default defineNuxtConfig({
   // The docs theme, then the example app as a layer: its capabilities, surfaces and pages become the live demo.
   extends: ["docus", "../../examples/nuxt-account"],
+  modules: [
+    // The example's `css` uses `~`, which a layer resolves against this app. Docus brings Tailwind and Nuxt UI, so
+    // keep only the example's own styles, from its directory.
+    (_options, nuxt) => {
+      nuxt.options.css = nuxt.options.css.filter((entry) => !String(entry).startsWith("~/assets/"))
+      nuxt.options.css.push(demo("app/assets/handoff.css"))
+    },
+  ],
   compatibilityDate: "2026-11-24",
   site: {
     name: "Route SDK",
