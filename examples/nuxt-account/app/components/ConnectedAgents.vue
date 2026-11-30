@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRouteRuntime } from "@route-sdk/vue"
+import { useRouteEvent, useRouteRuntime } from "@route-sdk/vue"
 import type { GrantView } from "@route-sdk/client"
 
 const runtime = useRouteRuntime()
@@ -22,13 +22,10 @@ async function revoke(id: string) {
 
 const expires = (iso: string) => new Date(iso).toLocaleString()
 
-onMounted(() => {
-  void load()
-  // Refresh when the person approves an agent in this tab.
-  const stop = runtime.agent.onEvent((event) => {
-    if (event.type === "grant.approved") void load()
-  })
-  onBeforeUnmount(stop)
+onMounted(load)
+// Refresh when the person approves an agent in this tab.
+useRouteEvent((event) => {
+  if (event.type === "grant.approved") void load()
 })
 </script>
 

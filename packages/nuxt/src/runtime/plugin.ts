@@ -1,5 +1,5 @@
 import { createRouteSdk } from "@route-sdk/vue"
-import { MANIFEST_PATH, type RouteAgent } from "@route-sdk/client"
+import { MANIFEST_PATH, type RouteAgent, type RouteEvent } from "@route-sdk/client"
 import { defineNuxtPlugin, navigateTo, useHead, useRuntimeConfig, type Plugin } from "nuxt/app"
 import { withBase } from "./paths.ts"
 
@@ -22,6 +22,11 @@ const plugin: Plugin<{ routeAgent: RouteAgent }> = defineNuxtPlugin((nuxtApp) =>
     navigate: (href) => navigateTo(href),
   })
   nuxtApp.vueApp.use(sdk)
+  // Every route event as a Nuxt runtime hook, for plugins: `nuxtApp.hook("route-sdk:event", (event) => …)`.
+  if (import.meta.client) {
+    const callHook = nuxtApp.callHook as unknown as (name: string, event: RouteEvent) => Promise<unknown>
+    sdk.agent.onEvent((event) => void callHook("route-sdk:event", event))
+  }
   return { provide: { routeAgent: sdk.agent } }
 })
 

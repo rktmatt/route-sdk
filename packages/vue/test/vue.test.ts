@@ -1,6 +1,6 @@
-import { createApp, defineComponent, h, nextTick } from "vue"
+import { createApp, defineComponent, effectScope, h, nextTick } from "vue"
 import { describe, expect, it, vi } from "vitest"
-import { createRouteSdk, useCapability, useHandoffDraft } from "../src/index.ts"
+import { createRouteSdk, useCapability, useHandoffDraft, useRouteEvent } from "../src/index.ts"
 
 const manifest = {
   manifest: "route-sdk/2",
@@ -67,5 +67,32 @@ describe("@route-sdk/vue", () => {
     expect(save.result.value).toEqual({ status: "ok", output: { saved: true } })
     expect(new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).get("route-actor")).toBe("user")
     app.unmount()
+  })
+
+  it("listens to route events until the component unmounts, or until stopped (review 9.4)", async () => {
+    const sdk = createRouteSdk({ fetch: fakeFetch(), ui: fakeUi() })
+    const seen: string[] = []
+    const app = mount(() => useRouteEvent((event) => seen.push(event.type)), sdk)
+    await sdk.agent.act({ capability: "account.update-notifications", input: {} }).catch(() => {})
+    expect(seen.length).toBeGreaterThan(0)
+    app.unmount()
+    const before = seen.length
+    await sdk.agent.act({ capability: "account.update-notifications", input: {} }).catch(() => {})
+    expect(seen.length).toBe(before)
+
+    // In an effect scope with the app's context, as a Pinia store runs; and stopped by hand.
+    const host = createApp({ render: () => null }).use(sdk)
+    const scope = effectScope()
+    const other: string[] = []
+    let stop!: () => void
+    host.runWithContext(() =>
+      scope.run(() => {
+        stop = useRouteEvent((event) => other.push(event.type))
+      }),
+    )
+    stop()
+    await sdk.agent.act({ capability: "account.update-notifications", input: {} }).catch(() => {})
+    expect(other).toEqual([])
+    scope.stop()
   })
 })

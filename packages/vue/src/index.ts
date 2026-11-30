@@ -4,11 +4,13 @@ import {
   type ActResponse,
   type LiveQuery,
   type RouteAgent,
+  type RouteEvent,
   type RouteRuntime,
   type RouteRuntimeOptions,
   type SurfaceOpeners,
 } from "@route-sdk/client"
 import {
+  getCurrentScope,
   inject,
   onMounted,
   onScopeDispose,
@@ -152,4 +154,15 @@ export function useHandoffDraft(
     void take()
   })
   onScopeDispose(runtime.onDraft((id) => void (id === capability && mounted && take())))
+}
+
+/**
+ * Listen to capability lifecycle events on the page. Stops when the component or effect scope it runs in goes away,
+ * like `watch`, or when you call the function it returns. In the browser only: the server sees no events.
+ */
+export function useRouteEvent(listener: (event: RouteEvent) => void): () => void {
+  if (typeof window === "undefined") return () => {}
+  const stop = useRouteRuntime().agent.onEvent(listener)
+  if (getCurrentScope()) onScopeDispose(stop)
+  return stop
 }

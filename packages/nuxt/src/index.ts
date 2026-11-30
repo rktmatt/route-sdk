@@ -5,6 +5,7 @@ import {
   addServerHandler,
   addServerImports,
   addServerTemplate,
+  addTypeTemplate,
   createResolver,
   defineNuxtModule,
   installModule,
@@ -251,7 +252,23 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       { name: "useHandoffDraft", from: "@route-sdk/vue" },
       { name: "useRouteAgent", from: "@route-sdk/vue" },
       { name: "useRouteRuntime", from: "@route-sdk/vue" },
+      { name: "useRouteEvent", from: "@route-sdk/vue" },
     ])
+    // `nuxtApp.hook("route-sdk:event", …)`, for listeners that live as long as the app (review 9.4).
+    addTypeTemplate({
+      filename: "types/route-sdk-hooks.d.ts",
+      getContents: () =>
+        [
+          'import type { RouteEvent } from "@route-sdk/client"',
+          'declare module "#app" {',
+          "  interface RuntimeNuxtHooks {",
+          '    "route-sdk:event": (event: RouteEvent) => void | Promise<void>',
+          "  }",
+          "}",
+          "export {}",
+          "",
+        ].join("\n"),
+    })
   },
 })
 

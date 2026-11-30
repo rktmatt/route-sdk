@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import type { RouteEvent } from "@route-sdk/client"
-import { useCapability, useRouteAgent } from "@route-sdk/vue"
+import { useCapability, useRouteEvent } from "@route-sdk/vue"
 import type { ButtonActionDetails } from "@ui-sdk/vue/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/vue/field"
 import { Input } from "@ui-sdk/vue/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/vue/select"
-import { onMounted, onUnmounted, ref } from "vue"
+import { onMounted, ref } from "vue"
 import UiButton from "./ui/Button.vue"
 
 interface Profile {
@@ -29,7 +28,6 @@ const error = ref<string>()
 const status = ref<string>()
 const load = useCapability("account.profile", "query")
 const save = useCapability("account.update-profile")
-const agent = useRouteAgent()
 
 function show(next: Profile) {
   profile.value = next
@@ -43,17 +41,13 @@ async function refresh() {
 }
 
 // An agent can update the profile without this page: keep it in sync when that happens.
-let stop: (() => void) | undefined
-onMounted(() => {
-  refresh()
-  stop = agent.onEvent((event: RouteEvent) => {
-    if (event.type === "action.completed" && event.capability === "account.update-profile" && event.actor === "agent") {
-      show(event.output as Profile)
-      status.value = "Updated by your agent."
-    }
-  })
+onMounted(refresh)
+useRouteEvent((event) => {
+  if (event.type === "action.completed" && event.capability === "account.update-profile" && event.actor === "agent") {
+    show(event.output as Profile)
+    status.value = "Updated by your agent."
+  }
 })
-onUnmounted(() => stop?.())
 
 async function submit(_event: MouseEvent, { source }: ButtonActionDetails) {
   error.value = undefined

@@ -167,3 +167,4 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | # | Topic | Finding | Decision | Status |
 | --- | --- | --- | --- | --- |
 | 9.3 | Next route files | `createRouteHandlers` returned `GET` and `POST`; `DELETE {base}/grants/{id}` (revoke, `agent.disconnect()`) got Next's 405 | Returns `DELETE` too; the example and docs export it | done |
+| 9.4 | No `useRouteEvent` in Vue | React, Solid and Svelte had it; Vue and Nuxt's auto-imports didn't. Neither VueUse (`useEventListener` is for DOM targets) nor a Vue lifecycle hook covers it | `useRouteEvent(listener)` → stop, disposed with its scope (component, `effectScope`, Pinia setup store), browser only; auto-imported in Nuxt. Nuxt also calls the typed runtime hook `route-sdk:event`. The example's components use it | done |
