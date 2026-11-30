@@ -96,6 +96,13 @@ interface CapabilityBase<In extends StandardSchemaV1, Context> {
   readonly __context?: Context
 }
 
+/** An action that re-runs a live query: by id for the same user's subscribers, or for everyone with `scope: "all"`. */
+export type Invalidator = string | { capability: string; scope: "all" }
+
+/** The action id of an invalidator. */
+export const invalidatorId = (invalidator: Invalidator): string =>
+  typeof invalidator === "string" ? invalidator : invalidator.capability
+
 export interface QueryDefinition<
   In extends StandardSchemaV1 = StandardSchemaV1,
   Out = unknown,
@@ -103,8 +110,11 @@ export interface QueryDefinition<
 > extends CapabilityBase<In, Context> {
   /** Pushes updates to subscribers (replaces a separate `defineResource`). */
   live?: boolean
-  /** Action ids whose completion re-runs this query for its live subscribers. */
-  invalidatedBy?: string[]
+  /**
+   * Actions whose completion re-runs this query for its live subscribers. An id re-runs it for subscribers of the
+   * same user, as for per-user data; `{ capability, scope: "all" }` re-runs it for everyone, as for shared data.
+   */
+  invalidatedBy?: Invalidator[]
   handler: (input: StandardSchemaV1.InferOutput<In>, context: HandlerContext<Context>) => Out | Promise<Out>
 }
 

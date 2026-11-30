@@ -486,11 +486,19 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   }
 
   function live(capability: string, input: unknown, { actor }: { actor: ActorKind }): LiveQuery {
-    const url = `${basePath}/live/${encodeURIComponent(capability)}?input=${encodeURIComponent(JSON.stringify(input ?? {}))}`
+    // The input goes in the body, never the URL, which proxies and access logs keep.
+    const body = JSON.stringify({ input: input ?? {} })
     return openLiveQuery((signal) =>
-      fetchImpl(url, {
+      fetchImpl(`${basePath}/live/${encodeURIComponent(capability)}`, {
+        method: "POST",
         credentials: "same-origin",
-        headers: { accept: "text/event-stream", [ACTOR_HEADER]: actor, ...(actor === "agent" ? agentHeaders() : {}) },
+        headers: {
+          accept: "text/event-stream",
+          "content-type": "application/json",
+          [ACTOR_HEADER]: actor,
+          ...(actor === "agent" ? agentHeaders() : {}),
+        },
+        body,
         signal,
       }),
     )

@@ -19,14 +19,14 @@ Status: accepted · Date: 2026-11-25 · Plan: [003 Step 3](./003-remaining-work-
 
 ### Live queries
 
-- `defineQuery({ live: true, invalidatedBy: ["account.update-profile"] })`. `invalidatedBy` lists action ids. It appears in the manifest entry, next to `live`.
-- `GET {base}/live/{capability}?input=<url-encoded JSON>`, with the `route-actor` header and a same-origin request, as for `/query`.
+- `defineQuery({ live: true, invalidatedBy: ["account.update-profile"] })`. `invalidatedBy` lists action ids, each re-running the query for the same user's subscribers, or `{ capability, scope: "all" }` for everyone. The manifest entry lists the ids, next to `live`.
+- `POST {base}/live/{capability}` with `{ input }` as the body (`QUERY` too), with the `route-actor` header and a same-origin request, as for `/query`. It was `GET ?input=` until review log 4.10: an input in the URL ends up in proxy and access logs.
 - At open: the same checks as `POST /query`, which are capability exists, is `live`, permission, ownership and input validation. A failure answers with a plain JSON `ActResponse` and its HTTP status (403, 202, 422, …), not a stream.
 - The stream sends `event: result` with `{ status: "ok", output }` first, then again after each `action.completed` whose capability the query lists in `invalidatedBy`.
 - **Permission is checked again on every push.** The context is resolved again from the original request, because its cookies may now point to a signed-out session. Then `authorize` runs again. A refusal sends `event: error` with `{ status: "error", error: { code: "forbidden" } }` and closes the stream.
 - A handler error (`RouteError` or an unexpected one) sends `event: error` and keeps the stream open: the next invalidation may succeed.
 - Re-runs are serialized per stream. Invalidations that arrive during a run collapse into one more run.
-- Invalidation is not filtered by user. Every stream of a query re-runs, and each one runs as its own principal. This sends more updates than needed, but never wrong data, and it is correct for data that users share. Filtering by user can come later, as an option.
+- Invalidation is filtered by user (review log 4.9): an id re-runs the streams whose subscriber is the user whose action completed. `{ capability, scope: "all" }` re-runs every stream, for data that users share. Each stream runs as its own principal either way.
 
 ### Client
 

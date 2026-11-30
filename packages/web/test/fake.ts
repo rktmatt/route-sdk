@@ -67,9 +67,8 @@ export function liveServer(): {
     fetch,
     inputs: () =>
       fetch.mock.calls
-        .map(([url]) => new URL(String(url), "http://x").searchParams.get("input"))
-        .filter((input) => input !== null)
-        .map((input) => JSON.parse(input)),
+        .filter(([url]) => String(url).includes("/live/"))
+        .map(([, init]) => (JSON.parse(String(init?.body)) as { input: unknown }).input),
     push: (output) => {
       const message = encoder.encode(`event: result\ndata: ${JSON.stringify({ status: "ok", output })}\n\n`)
       for (const controller of controllers) {

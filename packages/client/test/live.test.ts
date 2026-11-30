@@ -43,7 +43,9 @@ describe("live queries", () => {
     expect(await iterator.next()).toEqual({ value: undefined, done: true })
 
     const [url, init] = fetch.mock.calls[0]!
-    expect(url).toBe(`/_route/live/account.profile?input=${encodeURIComponent('{"field":"name"}')}`)
+    expect(url).toBe("/_route/live/account.profile")
+    expect(init?.method).toBe("POST")
+    expect(init?.body).toBe('{"input":{"field":"name"}}')
     expect(new Headers(init!.headers).get("route-actor")).toBe("user")
   })
 

@@ -52,7 +52,7 @@ test("a new input restarts the subscription, and unmounting ends it", async () =
   await flushPromises()
 
   expect(first.aborted).toBe(true)
-  expect(String(fetch.mock.calls[1]![0])).toContain(encodeURIComponent('"nickname"'))
+  expect(String(fetch.mock.calls[1]![1]?.body)).toContain('"nickname"')
 
   wrapper.unmount()
   wrapper = undefined

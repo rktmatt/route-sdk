@@ -1,5 +1,6 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec"
 import type { AgentVisibility, Capability, FieldPolicy, Owner, Surface } from "./define.ts"
+import { invalidatorId } from "./define.ts"
 import { agentOutputVisibility } from "./events.ts"
 
 export const MANIFEST_VERSION = "route-sdk/2"
@@ -83,7 +84,7 @@ export function toManifestEntry(capability: Capability): ManifestEntry {
     if (capability.workflow) entry.workflow = true
   } else {
     if (capability.live) entry.live = true
-    if (capability.invalidatedBy?.length) entry.invalidatedBy = [...capability.invalidatedBy]
+    if (capability.invalidatedBy?.length) entry.invalidatedBy = capability.invalidatedBy.map(invalidatorId)
   }
   return entry
 }

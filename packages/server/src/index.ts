@@ -161,7 +161,7 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  * - GET  {base}/capabilities?q=                 session-aware discovery
  * - POST {base}/act                             run an action
  * - POST {base}/query                           run a query
- * - GET  {base}/live/{capability}?input=         stream a live query (SSE)
+ * - POST {base}/live/{capability}                stream a live query (SSE); QUERY too
  * - GET  {base}/workflows/{id}/events?after=     stream a workflow's events (SSE, needs a store)
  * - POST {base}/tickets                          a one-time ticket for a person's call (needs grants)
  * - GET  {base}/grants, POST {base}/grants       list or approve delegation grants (needs grants)
@@ -456,19 +456,23 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     }
     if (!capability.live) return fail(400, "not_live", `"${id}" is not a live query.`)
 
-    let input: unknown = {}
-    const param = url.searchParams.get("input")
-    if (param) {
-      try {
-        input = JSON.parse(param)
-      } catch {
-        return fail(400, "invalid_json", "The input parameter is not valid JSON.")
-      }
+    // In the body, never the URL, which proxies and access logs keep.
+    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+      return fail(415, "unsupported_media_type", "Expected application/json.")
+    }
+    let input: unknown
+    try {
+      input = ((await request.json()) as { input?: unknown } | null)?.input ?? {}
+    } catch {
+      return fail(400, "invalid_json", "Request body is not valid JSON.")
     }
 
+    // The subscriber's user, as of the last run: an id in `invalidatedBy` re-runs only for that user's actions.
+    let subscriber: string | undefined
     // Resolved again on every run: the request's session may have ended since the stream opened.
     const evaluateNow = async (): Promise<[number, ActResponse]> => {
       const { principal: base, ctx } = await resolveContext(request)
+      subscriber = base.userId
       // Checked on every run: the grant may have expired or been revoked since the stream opened.
       const admitted = await admitCaller(request, { ...base, actor }, capability)
       if (isRefusal(admitted)) return admitted
@@ -478,7 +482,12 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const [status, first] = await evaluateNow()
     if (first.status !== "ok") return json(first, status)
 
-    const invalidators = new Set(capability.invalidatedBy ?? [])
+    const everyone = new Set<string>()
+    const sameUser = new Set<string>()
+    for (const invalidator of capability.invalidatedBy ?? []) {
+      if (typeof invalidator === "string") sameUser.add(invalidator)
+      else everyone.add(invalidator.capability)
+    }
     return sseStream(
       (sink) => {
         sink.send("result", first)
@@ -518,7 +527,10 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           }
         }
         return events.subscribe((event) => {
-          if (event.type === "action.completed" && invalidators.has(event.capability)) void rerun()
+          if (event.type !== "action.completed") return
+          if (everyone.has(event.capability) || (sameUser.has(event.capability) && event.userId === subscriber)) {
+            void rerun()
+          }
         })
       },
       { ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}), signal: request.signal },
@@ -780,9 +792,10 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         : fail(405, "method_not_allowed", "Use GET.")
     }
     if (route.startsWith("/live/")) {
-      return request.method === "GET"
+      // QUERY (an IETF draft: a safe method with a body) where it gets through, POST elsewhere.
+      return request.method === "POST" || request.method === "QUERY"
         ? live(request, url, decodeURIComponent(route.slice("/live/".length)))
-        : fail(405, "method_not_allowed", "Use GET.")
+        : fail(405, "method_not_allowed", "Use POST or QUERY.")
     }
     return fail(404, "not_found", "Unknown Route SDK endpoint.")
   }) as RouteHandler

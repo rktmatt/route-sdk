@@ -90,3 +90,5 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | 4.6 | Anonymous callers shared idempotency keys | Cache scope was `${userId ?? "anonymous"}:actor:key` | Scope by user, else session, else no replay; plus the agent's grant id | done |
 | 4.7 | Cached replies kept secret outputs | 24 h in memory, replayable | A replay never carries the secret output (`withoutSecretOutput`, exported from core); the first reply does | done |
 | 4.8 | Idempotency is per instance | In-memory cache: with several instances a retry can run twice | Documented. Later: dedupe through the configured store, since events already carry `idempotencyKey` (Session 7) | todo (Session 7) |
+| 4.9 | Live reruns for every user | `invalidatedBy` re-ran every subscriber on anyone's action: N×N runs for per-user data | An id re-runs only for the same user; `{ capability, scope: "all" }` for everyone. Manifest keeps ids | done |
+| 4.10 | Live input in the URL | `GET /live/:id?input=` puts the input in proxy and access logs | `POST` (or `QUERY`, IETF draft) with `{ input }` in the body; `GET` is refused | done |

@@ -63,6 +63,17 @@ const ownerOnly = defineQuery({
   handler: () => [],
 })
 
+const stock = defineQuery({
+  id: "shop.stock",
+  description: "Stock, the same for everyone.",
+  input: z.object({}),
+  owner: "shared",
+  live: true,
+  invalidatedBy: [{ capability: "cart.add-item", scope: "all" }],
+  permission: () => true,
+  handler: () => ({ left: 3 }),
+})
+
 const bus = createMemoryEventBus()
 let subscribers = 0
 const events: EventBus = {
@@ -77,7 +88,7 @@ const events: EventBus = {
   },
 }
 const handler = createRouteHandler({
-  capabilities: [readProfile, updateProfile, other, notLive, ownerOnly],
+  capabilities: [readProfile, updateProfile, other, notLive, ownerOnly, stock],
   context: () => ({
     principal: session === "none" ? { authenticated: false } : { authenticated: true, userId: "u1" },
     ctx: {},
@@ -95,10 +106,11 @@ afterEach(() => {
 function subscribe(capability: string, input?: unknown, headers: Record<string, string> = {}) {
   const controller = new AbortController()
   open.push(controller)
-  const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify(input))}`
   return handler(
-    new Request(`${ORIGIN}/_route/live/${capability}${query}`, {
-      headers: { "route-actor": "user", origin: ORIGIN, ...headers },
+    new Request(`${ORIGIN}/_route/live/${capability}`, {
+      method: "POST",
+      headers: { "route-actor": "user", origin: ORIGIN, "content-type": "application/json", ...headers },
+      body: JSON.stringify(input === undefined ? {} : { input }),
       signal: controller.signal,
     }),
   )
@@ -161,9 +173,9 @@ describe("live queries", () => {
   it("collapses invalidations that arrive during a run", async () => {
     const next = reader(await subscribe("account.profile"))
     await next()
-    events.publish({ type: "action.completed", capability: "account.update-profile" })
-    events.publish({ type: "action.completed", capability: "account.update-profile" })
-    events.publish({ type: "action.completed", capability: "account.update-profile" })
+    events.publish({ type: "action.completed", capability: "account.update-profile", userId: "u1" })
+    events.publish({ type: "action.completed", capability: "account.update-profile", userId: "u1" })
+    events.publish({ type: "action.completed", capability: "account.update-profile", userId: "u1" })
     await next()
     await next()
     const third = await Promise.race([next(), new Promise((resolve) => setTimeout(() => resolve("none"), 30))])
@@ -175,7 +187,7 @@ describe("live queries", () => {
     await next()
 
     session = "none"
-    events.publish({ type: "action.completed", capability: "account.update-profile" })
+    events.publish({ type: "action.completed", capability: "account.update-profile", userId: "u1" })
 
     expect(await next()).toEqual({
       event: "error",
@@ -216,15 +228,51 @@ describe("live queries", () => {
 
   it("needs an actor and a same-origin request", async () => {
     expect((await subscribe("account.profile", undefined, { origin: "https://evil.test" }))!.status).toBe(403)
-    const request = new Request(`${ORIGIN}/_route/live/account.profile`, { headers: { origin: ORIGIN } })
+    const request = new Request(`${ORIGIN}/_route/live/account.profile`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: "{}",
+    })
     expect((await handler(request))!.status).toBe(400)
   })
 
-  it("rejects a malformed input parameter", async () => {
-    const request = new Request(`${ORIGIN}/_route/live/account.profile?input=%7Bnope`, {
+  it("takes its input in the body, with POST or QUERY, never in the URL", async () => {
+    const get = new Request(`${ORIGIN}/_route/live/account.profile?input=%7B%7D`, {
       headers: { "route-actor": "user", origin: ORIGIN },
     })
-    expect(await (await handler(request))!.json()).toMatchObject({ error: { code: "invalid_json" } })
+    expect((await handler(get))!.status).toBe(405)
+    const malformed = new Request(`${ORIGIN}/_route/live/account.profile`, {
+      method: "POST",
+      headers: { "route-actor": "user", origin: ORIGIN, "content-type": "application/json" },
+      body: "{nope",
+    })
+    expect(await (await handler(malformed))!.json()).toMatchObject({ error: { code: "invalid_json" } })
+    const controller = new AbortController()
+    open.push(controller)
+    const query = await handler(
+      new Request(`${ORIGIN}/_route/live/account.profile`, {
+        method: "QUERY",
+        headers: { "route-actor": "user", origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ input: { field: "name" } }),
+        signal: controller.signal,
+      }),
+    )
+    expect(await reader(query)()).toMatchObject({ event: "result" })
+  })
+
+  it("re-runs for the same user's actions, or anyone's with scope all", async () => {
+    const mine = reader(await subscribe("account.profile"))
+    const shared = reader(await subscribe("shop.stock"))
+    await mine()
+    await shared()
+    const quiet = (next: () => Promise<unknown>) =>
+      Promise.race([next(), new Promise((resolve) => setTimeout(() => resolve("none"), 30))])
+
+    events.publish({ type: "action.completed", capability: "account.update-profile", userId: "u2" })
+    expect(await quiet(mine)).toBe("none")
+
+    events.publish({ type: "action.completed", capability: "cart.add-item", userId: "u2" })
+    expect(await shared()).toMatchObject({ event: "result" })
   })
 
   it("unsubscribes when the client goes away", async () => {
