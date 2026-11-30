@@ -54,6 +54,13 @@ function onRouteEvent(event: RouteEvent): void {
       add({ kind: "handoff", text: `opened ${event.surface} for you` })
       return
     }
+    case "handoff.dismissed": {
+      const current = handoffs.get(event.capability)
+      // Still open on the server: the agent or the person can open it again.
+      if (current) handoffs.set(event.capability, { capability: current.capability, reason: current.reason })
+      add({ kind: "handoff", text: `${event.surface} closed`, detail: "the handoff is still open" })
+      return
+    }
     case "action.completed":
       if (event.actor === "user") handoffs.delete(event.capability)
       add({ kind: "done", text: `${event.capability} completed`, detail: `by ${event.actor}` })

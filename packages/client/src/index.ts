@@ -110,6 +110,11 @@ export type RouteEvent =
       workflowId?: string
     }
   | { type: "handoff.opened"; capability: string; surface: string }
+  /**
+   * The surface of an open handoff left the page before the person's call succeeded: they closed it, or clicked
+   * outside it. The handoff stays open on the server: open it again to continue.
+   */
+  | { type: "handoff.dismissed"; capability: string; surface: string; workflowId?: string }
   /** The person finished a handoff, in this tab or any other, on any device. */
   | { type: "handoff.completed"; capability: string; workflowId: string }
   /**
@@ -259,6 +264,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   const connected = new Set<string>()
   let tabs: Tabs | undefined
   const draftListeners = new Set<(capability: string) => void>()
+  // Handoff surfaces on the page, by capability, with what stops watching them.
+  const shownHandoffs = new Map<string, { surface: string; stop: () => void }>()
+  // The person's calls in flight, by capability: a surface closed meanwhile may be closing because it succeeded.
+  const inflight = new Map<string, Promise<unknown>>()
   let manifestPromise: Promise<Manifest> | undefined
   const agentName = options.agentName ?? "Browser agent"
   const storage = grantStorage(basePath)
@@ -470,13 +479,27 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     kind: "action" | "query",
     capability: string,
     input: unknown,
-    {
-      actor: given,
-      idempotencyKey,
-      signal,
-    }: { actor?: ActorKind | undefined; idempotencyKey?: string; signal?: AbortSignal } = {},
+    callOptions: { actor?: ActorKind | undefined; idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<ActResponse> {
-    const actor = given ?? inferActor(capability)
+    const actor = callOptions.actor ?? inferActor(capability)
+    const pending = callAs(actor, kind, capability, input, callOptions)
+    if (actor !== "user" || kind !== "action") return pending
+    // Known while in flight: a handoff surface that closes meanwhile may be closing because this succeeded.
+    inflight.set(capability, pending)
+    try {
+      return await pending
+    } finally {
+      if (inflight.get(capability) === pending) inflight.delete(capability)
+    }
+  }
+
+  async function callAs(
+    actor: ActorKind,
+    kind: "action" | "query",
+    capability: string,
+    input: unknown,
+    { idempotencyKey, signal }: { idempotencyKey?: string; signal?: AbortSignal },
+  ): Promise<ActResponse> {
     const workflowId = handoffWorkflows.get(capability)
     const send = async (headers: Record<string, string>): Promise<ActResponse> => {
       try {
@@ -533,9 +556,50 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
           ...(body.workflowId ? { workflowId: body.workflowId } : {}),
         })
       }
-      if (body.status === "ok" && actor === "user") handoffWorkflows.delete(capability)
+      if (body.status === "ok" && actor === "user") {
+        handoffWorkflows.delete(capability)
+        settleHandoff(capability)
+      }
     }
     return body
+  }
+
+  /** The person finished a handoff: its surface may close, and its draft is spent. */
+  function settleHandoff(capability: string): void {
+    shownHandoffs.get(capability)?.stop()
+    shownHandoffs.delete(capability)
+    drafts.delete(capability)
+  }
+
+  /** Report a handoff surface that leaves the page before the person's call succeeds. */
+  function watchHandoff(capability: string, surface: string, workflowId?: string): void {
+    if (typeof MutationObserver === "undefined") return
+    shownHandoffs.get(capability)?.stop()
+    const selector = surfaceSelector(surface)
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(selector)) return
+      observer.disconnect()
+      void (inflight.get(capability) ?? Promise.resolve()).then(() => {
+        if (shownHandoffs.get(capability) !== entry) return
+        shownHandoffs.delete(capability)
+        drafts.delete(capability)
+        emit({ type: "handoff.dismissed", capability, surface, ...(workflowId ? { workflowId } : {}) })
+      })
+    })
+    const entry = { surface, stop: () => observer.disconnect() }
+    shownHandoffs.set(capability, entry)
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-surface"],
+    })
+  }
+
+  /** Tell the agent a handoff's surface is open, and watch it. */
+  function handoffOpened(capability: string, surface: string, workflowId?: string): void {
+    emit({ type: "handoff.opened", capability, surface })
+    watchHandoff(capability, surface, workflowId)
   }
 
   function live(capability: string, input: unknown, { actor }: { actor: ActorKind }): LiveQuery {
@@ -584,13 +648,16 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         emit({ type: "handoff.requested", capability, reason, workflowId })
         if (tabsOf().hasFocus()) {
           open(capability)
-            .then((opened) => emit({ type: "handoff.opened", capability, surface: opened.surface.id }))
+            .then((opened) => handoffOpened(capability, opened.surface.id, workflowId))
             .catch(() => {})
         }
         return
       }
       case "handoff.completed":
-        if (handoffWorkflows.get(capability) === workflowId) handoffWorkflows.delete(capability)
+        if (handoffWorkflows.get(capability) === workflowId) {
+          handoffWorkflows.delete(capability)
+          settleHandoff(capability)
+        }
         if (isLive) emit({ type: "handoff.completed", capability, workflowId })
         return
       case "action.completed":
@@ -764,14 +831,14 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (input.open === "deferred") {
       setTimeout(() => {
         open(handedOff, result.surfaces)
-          .then((opened) => emit({ type: "handoff.opened", capability: handedOff, surface: opened.surface.id }))
+          .then((opened) => handoffOpened(handedOff, opened.surface.id, result.workflowId))
           .catch(() => {})
       }, 0)
       return result
     }
 
     const opened = await open(handedOff, result.surfaces)
-    emit({ type: "handoff.opened", capability: handedOff, surface: opened.surface.id })
+    handoffOpened(handedOff, opened.surface.id, result.workflowId)
     return { ...result, opened }
   }
 

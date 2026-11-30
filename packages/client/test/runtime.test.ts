@@ -507,6 +507,89 @@ describe("events of the person's calls", () => {
   })
 })
 
+describe("handoff surfaces", () => {
+  const modal = [{ id: "pw-modal", kind: "modal" as const }]
+  function setup(userCall: () => unknown = () => ({ status: "ok", output: {} })) {
+    const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith("agent-capabilities.json")) {
+        return Response.json({
+          manifest: "route-sdk/2",
+          capabilities: [{ id: "account.rename", kind: "action", owner: "shared", secretFields: [], surfaces: modal }],
+        })
+      }
+      if (new Headers(init?.headers).get("route-actor") === "agent") {
+        return Response.json(
+          { status: "handoff", reason: "confirm", capability: "account.rename", surfaces: modal },
+          { status: 202 },
+        )
+      }
+      return Response.json(await userCall())
+    })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    runtime.registerSurface("pw-modal", {
+      modal: () => {
+        const root = document.createElement("div")
+        root.dataset.surface = "pw-modal"
+        document.body.append(root)
+      },
+    })
+    const events: RouteEvent[] = []
+    runtime.agent.onEvent((event) => events.push(event))
+    const close = () => document.querySelector('[data-surface="pw-modal"]')?.remove()
+    return { runtime, events, close }
+  }
+  const dismissed = (events: RouteEvent[]) => events.filter((event) => event.type === "handoff.dismissed")
+
+  it("tells the agent when the person closes a handoff's surface, and drops its draft", async () => {
+    const { runtime, events, close } = setup()
+    await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+    close()
+    await vi.waitFor(() =>
+      expect(dismissed(events)).toEqual([
+        { type: "handoff.dismissed", capability: "account.rename", surface: "pw-modal" },
+      ]),
+    )
+    expect(runtime.takeDraft("account.rename")).toBeUndefined()
+  })
+
+  it("says nothing when the surface closes because the person's call succeeded", async () => {
+    const { runtime, events, close } = setup()
+    await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+    await runtime.call("action", "account.rename", { name: "Ada" }, { actor: "user" })
+    close()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(dismissed(events)).toEqual([])
+  })
+
+  it("waits for the person's call in flight before deciding", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const { runtime, events, close } = setup(() => new Promise((resolve) => (answer = resolve)))
+    await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+    const submitted = runtime.call("action", "account.rename", { name: "Ada" }, { actor: "user" })
+    await vi.waitFor(() => expect(answer).not.toBeUndefined())
+    close() // the app closes the modal before the response
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    answer({ status: "ok", output: {} })
+    await submitted
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(dismissed(events)).toEqual([])
+  })
+
+  it("can't open a surface with neither an opener nor an href", async () => {
+    const { runtime } = setup()
+    await expect(runtime.agent.open("nothing.here")).rejects.toThrow(/has no surface/)
+    const fetch = fakeFetch({
+      "/.well-known/agent-capabilities.json": () => ({
+        manifest: "route-sdk/2",
+        capabilities: [{ id: "account.rename", kind: "action", surfaces: [{ id: "x", kind: "modal" }] }],
+      }),
+    })
+    const bare = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    await expect(bare.agent.open("account.rename")).rejects.toThrow(/register an opener or give it an href/)
+  })
+})
+
 describe("the agent bridge", () => {
   it("routes UI steps and text queries to UI SDK", async () => {
     const ui = fakeUi(() => [])
