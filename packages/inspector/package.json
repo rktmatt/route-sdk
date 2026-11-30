@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/inspector",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A local page for reading what a Route SDK execution store recorded.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

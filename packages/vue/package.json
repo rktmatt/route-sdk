@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/vue",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Vue composables for registering capability surfaces.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

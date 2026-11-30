@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "route-sdk discover, validate and inspect: draft capabilities from existing routes, and a CI gate.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

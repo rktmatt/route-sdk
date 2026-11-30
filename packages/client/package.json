@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/client",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Browser bridge: discover, open, act and resume, on top of UI SDK's agent.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",
