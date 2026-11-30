@@ -67,7 +67,7 @@ This applies whenever grants are on, not only once a session holds a grant. The 
 | `POST {base}/tickets` | user | One ticket for `{ capability }`. |
 | `POST {base}/grants` | user + ticket `route.grant` | Mint a grant from `{ agent: { name }, scopes, ttlMs? }`. Returns `{ token, grant }`. The token is returned only here. |
 | `GET {base}/grants` | user | The user's grants that are still active, in every session, without tokens. |
-| `DELETE {base}/grants/{id}` | either | Revoke one of the user's grants. Revoking only takes power away, so it needs no ticket. |
+| `DELETE {base}/grants/{id}` | user, or the agent holding it | Revoke one of the user's grants. Revoking only takes power away, so it needs no ticket. An agent sends the grant in `Route-Grant` and may revoke only that one: in-page agents share the cookie, and an agent outside the page has none (review 4.15). |
 
 `ttlMs` defaults to the app's `defaultTtlMs` and is clamped to `maxTtlMs`. Scopes must match at least one capability that isn't system-owned.
 

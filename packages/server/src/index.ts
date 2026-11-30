@@ -726,17 +726,25 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const actor = readActor(request)
     if (!actor) return fail(400, "missing_actor", `Set the "${ACTOR_HEADER}" header to "user" or "agent".`)
     const { principal: base } = await resolveContext(request)
-    const principal: Principal = { ...base, actor }
+    let principal: Principal = { ...base, actor }
 
     const id = route.startsWith("/grants/") ? decodeURIComponent(route.slice("/grants/".length)) : undefined
     const method = request.method
-    const allowed = id !== undefined ? "DELETE" : route === "/tickets" ? "POST" : method === "GET" ? "GET" : "POST"
-    if (method !== allowed && !(route === "/grants" && (method === "GET" || method === "POST"))) {
-      return fail(405, "method_not_allowed", `Use ${route === "/grants" ? "GET or POST" : allowed}.`)
-    }
-    // Only the person approves, lists, or asks for tickets. Anyone may give power back.
+    const methods = id !== undefined ? ["DELETE"] : route === "/tickets" ? ["POST"] : ["GET", "POST"]
+    if (!methods.includes(method)) return fail(405, "method_not_allowed", `Use ${methods.join(" or ")}.`)
+    // Only the person approves, lists, or asks for tickets, and revokes any of their grants.
     if (method !== "DELETE" && actor !== "user") {
       return fail(403, "user_only", "Only the person can do this, never an agent.")
+    }
+    // An agent gives back only the grant it holds: it shares the cookie with other in-page agents, and an agent
+    // outside the page has no cookie at all. Its grant says whose it is.
+    if (id !== undefined && actor === "agent") {
+      const admitted = await guarded(() => gate.admitAgent(request, principal))
+      if (Array.isArray(admitted)) return json(admitted[1], admitted[0])
+      if (admitted.principal.grant?.id !== id) {
+        return fail(403, "grant_not_held", "An agent can only revoke the grant it holds.")
+      }
+      principal = admitted.principal
     }
 
     let body: unknown

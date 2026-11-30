@@ -160,7 +160,7 @@ describe("agent calls need a grant", () => {
   it("refuses a revoked grant, an unknown token, and another session's grant", async () => {
     const { act, approve, asAgent, request, session } = setup()
     const first = await approve(["*"])
-    expect((await request(`/grants/${first.grant.id}`, { method: "DELETE", actor: "agent" })).status).toBe(200)
+    expect((await request(`/grants/${first.grant.id}`, { method: "DELETE", ...asAgent(first.token) })).status).toBe(200)
     expect((await errorOf(await act("account.rename", { name: "A" }, asAgent(first.token)))).code).toBe("grant_invalid")
     expect((await errorOf(await act("account.rename", { name: "A" }, asAgent("made-up")))).code).toBe("grant_invalid")
 
@@ -404,6 +404,34 @@ describe("user-bound grants", () => {
   it("refuse a principal for another user than the grant's", async () => {
     const { approve, act, asAgent } = setup({ principal: () => ({ authenticated: true, userId: "u2" }) })
     const { token } = await approve(["account.*"], undefined, "user")
+    expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
+  })
+})
+
+describe("revoking as an agent", () => {
+  it("revokes only the grant the agent holds, never another agent's", async () => {
+    const { approve, request, asAgent, act } = setup({
+      principal: (grant) => ({ authenticated: true, userId: grant.userId }),
+    })
+    const mine = await approve(["account.*"])
+    const other = await approve(["account.*"], undefined, "user")
+    // An in-page agent shares the person's cookie, but not the other agent's grant.
+    const noGrant = await request(`/grants/${other.grant.id}`, { method: "DELETE", actor: "agent" })
+    expect(noGrant.status).toBe(401)
+    expect((await errorOf(noGrant)).code).toBe("grant_required")
+    const wrongGrant = await request(`/grants/${other.grant.id}`, { method: "DELETE", ...asAgent(mine.token) })
+    expect(wrongGrant.status).toBe(403)
+    expect((await errorOf(wrongGrant)).code).toBe("grant_not_held")
+    expect((await act("account.rename", { name: "Ada" }, asAgent(other.token))).status).toBe(200)
+  })
+
+  it("lets an agent without the cookie give back its own user-bound grant", async () => {
+    const { approve, request, asAgent, act, signOut } = setup({
+      principal: (grant) => ({ authenticated: true, userId: grant.userId }),
+    })
+    const { token, grant } = await approve(["account.*"], undefined, "user")
+    signOut()
+    expect((await request(`/grants/${grant.id}`, { method: "DELETE", ...asAgent(token) })).status).toBe(200)
     expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
   })
 })
