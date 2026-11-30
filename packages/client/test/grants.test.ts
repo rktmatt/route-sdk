@@ -203,7 +203,7 @@ describe("an agent without a grant", () => {
   it("create a user-bound grant for an agent outside the page, without handing it to this one", async () => {
     const { runtime } = setup()
     const { token, grant } = await runtime.grants.create({ name: "Claude", scopes: ["account.*"], binding: "user" })
-    expect(token).toMatch(/^[\w-]{43}$/)
+    expect(token).toMatch(/^rsdk_grant_[\w-]{43}$/)
     expect(grant).toMatchObject({ agent: { name: "Claude" }, binding: "user", current: false })
     expect(localStorage.getItem("route-sdk:grant:/_route")).toBeNull()
   })
