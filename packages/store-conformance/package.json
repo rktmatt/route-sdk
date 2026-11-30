@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/store-conformance",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Test suite every ExecutionStore adapter runs against itself.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

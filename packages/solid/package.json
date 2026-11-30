@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/solid",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Solid 2 provider and primitives for registering capability surfaces.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",
