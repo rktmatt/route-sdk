@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { formatInspect, inspect } from "../src/inspect.ts"
 import { loadCapabilities } from "../src/load.ts"
 import { tempApp } from "./app.ts"
@@ -72,6 +72,57 @@ describe("inspect", () => {
     expect(formatInspect(signedIn)).toContain("account.change-password  action, owner user → handoff secret: current")
   })
 
+  it("works under NODE_ENV=production, without grants (review 8.3)", async () => {
+    const capabilities = (await loadCapabilities({ cwd: capabilitiesApp() })).map((l) => l.capability)
+    vi.stubEnv("NODE_ENV", "production")
+    try {
+      const result = await inspect(capabilities, { principal: { authenticated: true, userId: "u1" } })
+      expect(result.discovery.map((e) => e.id)).toContain("account.change-password")
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("resolves the app's import aliases from Nuxt's .nuxt/tsconfig.server.json (review 8.5)", async () => {
+    const made = tempApp({
+      "nuxt.config.ts": "export default {}",
+      ".nuxt/tsconfig.server.json": JSON.stringify({
+        compilerOptions: { paths: { "~~/*": ["../*"], "#shared/*": ["../shared/*"], h3: ["../node_modules/h3"] } },
+      }),
+      "shared/ids.ts": `export const ID = "account.profile"`,
+      "server/utils/rules.ts": `export const signedIn = ({ principal }: { principal: { authenticated: boolean } }) => principal.authenticated`,
+      "server/capabilities/profile.ts": `import { defineQuery } from "@route-sdk/core"
+import { z } from "zod"
+import { ID } from "#shared/ids"
+import { signedIn } from "~~/server/utils/rules"
+export default defineQuery({ id: ID, description: "Read.", input: z.object({}), owner: "shared", permission: signedIn, handler: () => ({}) })`,
+    })
+    apps.push(made)
+    const loaded = await loadCapabilities({ cwd: made.root })
+    expect(loaded.map((l) => l.capability.id)).toEqual(["account.profile"])
+  })
+
+  it("resolves tsconfig.json paths, and says to run nuxt prepare when .nuxt is missing", async () => {
+    const capability = `import { defineQuery } from "@route-sdk/core"
+import { z } from "zod"
+import { signedIn } from "@/lib/rules"
+export default defineQuery({ id: "a.b", description: "Read.", input: z.object({}), owner: "shared", permission: signedIn, handler: () => ({}) })`
+    const next = tempApp({
+      "tsconfig.json": `{
+  // Next writes comments here.
+  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },
+}`,
+      "src/lib/rules.ts": "export const signedIn = () => false",
+      "server/capabilities/a.ts": capability,
+    })
+    apps.push(next)
+    expect((await loadCapabilities({ cwd: next.root })).map((l) => l.capability.id)).toEqual(["a.b"])
+
+    const unprepared = tempApp({ "nuxt.config.ts": "export default {}", "server/capabilities/a.ts": capability })
+    apps.push(unprepared)
+    await expect(loadCapabilities({ cwd: unprepared.root })).rejects.toThrow(/nuxt prepare/)
+  })
+
   it("loads an entry that exports capabilities", async () => {
     const made = tempApp({
       ...CAPABILITIES,
@@ -114,5 +165,13 @@ describe("the route-sdk command", () => {
   it("prints help, and exits 2 on an unknown command", async () => {
     expect((await cli(["help"], ".")).stdout).toContain("route-sdk <command>")
     expect((await cli(["nope"], ".")).code).toBe(2)
+  })
+
+  it("prints help for --help and -h, before and after a command, with exit 0 (review 8.4)", async () => {
+    for (const args of [["--help"], ["-h"], ["validate", "--help"], ["inspect", "-h"]]) {
+      const { code, stdout } = await cli(args, ".")
+      expect([args, code]).toEqual([args, 0])
+      expect(stdout).toContain("route-sdk <command>")
+    }
   })
 })

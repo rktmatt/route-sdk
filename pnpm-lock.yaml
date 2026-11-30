@@ -491,6 +491,9 @@ importers:
       '@route-sdk/store-memory':
         specifier: workspace:*
         version: link:../store-memory
+      get-tsconfig:
+        specifier: 4.14.3
+        version: 4.14.3
       jiti:
         specifier: ^2.7.0
         version: 2.7.0

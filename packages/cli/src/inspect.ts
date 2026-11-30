@@ -26,7 +26,7 @@ async function readJson<T>(response: Response | undefined, what: string): Promis
 
 /**
  * The manifest and discovery for a principal, through the real handler built in process: `permission` runs as it
- * does in the app. No context or grants, and an empty memory store so workflows load (docs/design/010 §3).
+ * does in the app. No context, no grants, and an empty memory store so workflows load (docs/design/010 §3).
  */
 export async function inspect(
   capabilities: readonly Capability[],
@@ -37,6 +37,8 @@ export async function inspect(
     capabilities: [...capabilities],
     context: () => ({ principal, ctx: undefined }),
     store: createMemoryStore(),
+    // Grants don't change who may see what: without this, NODE_ENV=production refuses to build the handler.
+    grants: false,
   })
   const headers = { "route-actor": options.actor ?? "agent" }
   const query = options.query ? `?q=${encodeURIComponent(options.query)}` : ""

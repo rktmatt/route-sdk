@@ -144,7 +144,7 @@ export function validate(capabilities: readonly Capability[], options: ValidateO
           code: "nested-secret",
           capability: id,
           field: field.path,
-          message: `"${field.path}" looks like a secret, but only top-level fields can be marked secret: move it to the top level.`,
+          message: `"${field.path}" looks like a secret, but only top-level fields can be marked secret: move it to the top level, or add \`fields: { ${root}: { secret: true } }\`, which hides all of "${root}".`,
         })
       }
     }

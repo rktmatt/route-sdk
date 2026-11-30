@@ -25,6 +25,7 @@ Options for validate and inspect:
   --dir <dir>      capability files, one default export each (default: server/capabilities)
   --entry <file>   a module exporting \`capabilities\` instead
   --cwd <dir>      the app's root (default: .)
+  --tsconfig <f>   whose paths become import aliases (default: .nuxt/tsconfig.server.json, else tsconfig.json)
 `
 
 /** A CLI prints its results: stdout is its output, not logging. */
@@ -46,15 +47,21 @@ async function main(argv: string[]): Promise<number> {
       actor: { type: "string" },
       query: { type: "string" },
       url: { type: "string" },
+      tsconfig: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
     strict: true,
   })
+  if (values.help || command === "help" || command === "--help" || command === "-h") {
+    out(HELP)
+    return 0
+  }
   const load = () =>
     loadCapabilities({
       ...(values.cwd ? { cwd: values.cwd } : {}),
       ...(values.dir ? { dir: values.dir } : {}),
       ...(values.entry ? { entry: values.entry } : {}),
+      ...(values.tsconfig ? { tsconfig: values.tsconfig } : {}),
     })
 
   switch (command ?? "") {
@@ -108,7 +115,7 @@ async function main(argv: string[]): Promise<number> {
     }
     default:
       out(HELP)
-      return command && command !== "help" && !values.help ? 2 : 0
+      return command ? 2 : 0
   }
 }
 

@@ -19,6 +19,33 @@ describe("looksSecret", () => {
     expect(names.filter(looksSecret)).toEqual(names)
   })
 
+  it("finds keys, credentials and recovery material, in pairs and plurals (review 0.15)", () => {
+    const names = [
+      "privKey",
+      "private_key",
+      "signingKey",
+      "sessionKey",
+      "cookie",
+      "credentials",
+      "bearer",
+      "authorization",
+      "mnemonic",
+      "seedPhrase",
+      "passwords",
+      "tokens",
+      "secrets",
+      "recoveryCodes",
+      "backup_codes",
+    ]
+    expect(names.filter((name) => !looksSecret(name))).toEqual([])
+  })
+
+  it("leaves short and public keys alone", () => {
+    expect(
+      ["sk", "pk", "pkey", "pubkey", "publicKey", "keyName", "sessionId", "seed", "privacy"].filter(looksSecret),
+    ).toEqual([])
+  })
+
   it("leaves ordinary names alone", () => {
     expect(
       ["name", "email", "spinner", "opinion", "passenger", "cardigan", "tokenizer", "ship"].some(looksSecret),
@@ -55,6 +82,9 @@ describe("validate", () => {
       ["nested-secret", "billing.cardNumber"],
       ["nested-secret", "items[].pin"],
     ])
+    const message = validate([pay]).errors[0]?.message
+    expect(message).toContain("move it to the top level")
+    expect(message).toContain("`fields: { billing: { secret: true } }`")
     const covered = defineAction({
       ...base,
       id: "shop.pay",
