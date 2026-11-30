@@ -5,6 +5,7 @@ import {
   DEFAULT_BASE_PATH,
   GRANT_HEADER,
   toolName,
+  WORKFLOW_PARAM,
   type ActResponse,
   type DiscoverEntry,
   type ProjectedEvent,
@@ -135,7 +136,10 @@ export function createRouteMcp(options: RouteMcpOptions): (request: Request) => 
 
     const link = (entry: Extract<ActResponse, { status: "handoff" }>): string => {
       const surface = entry.surfaces.find((s) => s.kind === "page" && s.href) ?? entry.surfaces.find((s) => s.href)
-      return new URL(surface?.href ?? "/", appOrigin).href
+      const href = new URL(surface?.href ?? "/", appOrigin)
+      // The page continues this workflow, so the agent's route_resume sees it finish (review 9.1).
+      if (entry.workflowId) href.searchParams.set(WORKFLOW_PARAM, entry.workflowId)
+      return href.href
     }
 
     const mcp = new Server(info, {

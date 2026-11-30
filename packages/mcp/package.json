@@ -27,7 +27,9 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
+    "@route-sdk/client": "workspace:*",
     "@route-sdk/store-memory": "workspace:*",
+    "happy-dom": "^21.0.4",
     "vitest": "^5.1.1",
     "zod": "^4.6.7"
   }

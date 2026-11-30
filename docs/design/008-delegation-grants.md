@@ -1,6 +1,6 @@
 # 008 — Delegation grants
 
-Status: done · Date: 2026-11-26 · Updated: 2026-11-30 (review 4.15–4.20, 5.2, 5.7–5.9, 7.5, 7.6) · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
+Status: done · Date: 2026-11-26 · Updated: 2026-11-30 (review 4.15–4.20, 5.2, 5.7–5.9, 7.5, 7.6, 9.5) · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
 
 001 §6 says an in-page agent inherits the person's session, and that the actor is self-declared until grants exist. A grant fixes the first: the person approves an agent once, for some capabilities and for a while. Tickets narrow the second.
 
@@ -105,7 +105,7 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
 - Scopes the person refused or unticked aren't asked for again in that page for 10 minutes: a call that needs only those returns `grant_denied` without a dialog (review 5.8).
 - `runtime.grants.list()` and `runtime.grants.revoke(id)` back a "connected agents" settings section.
 - The page holds one grant, shared by its tabs, so it approves the page's agent, whichever script calls the bridge (review 5.9).
-- WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling. A name the agent gives itself is shown as a claim; a function `agentName` overrides it (review 5.7).
+- WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling. A name the agent gives itself is shown as a claim; a function `agentName` overrides it (review 5.7). There is no server hook to verify a name: nothing in a request says which agent sent it, and a user-bound grant's name is the one the person typed (review 9.5).
 
 ## Not in this step
 

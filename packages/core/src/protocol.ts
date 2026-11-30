@@ -3,6 +3,11 @@ import type { ManifestEntry } from "./manifest.ts"
 export const MANIFEST_PATH = "/.well-known/agent-capabilities.json"
 export const DEFAULT_BASE_PATH = "/_route"
 export const ACTOR_HEADER = "route-actor"
+/**
+ * The query parameter on a handoff link from outside the page, such as an MCP agent's: the client opens that
+ * workflow's waiting handoff, and the person's call continues it (review 9.1).
+ */
+export const WORKFLOW_PARAM = "route-workflow"
 
 export interface Issue {
   message: string

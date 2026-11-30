@@ -28,3 +28,10 @@ The maintainer chose the recommended option for each question.
 | Getting a grant | The person creates one in the app; the token is shown once and pasted into the MCP client as a bearer token. OAuth later. |
 | Binding | `binding: "user"`. Ends on revoke or expiry, or when `grants.principal(grant)` returns null. |
 | Handoffs | The handoff with an absolute link and the `workflowId`, plus a `route_resume` tool. |
+
+## Review updates (2026-11-30)
+
+- **9.1 Handoff links continue the workflow.** The link alone named a page, so the person's call there started afresh and the agent's workflow waited forever. The link now carries `?route-workflow=<id>` (core `WORKFLOW_PARAM`). On load the client reads that workflow as the person, through the user stream, which the server refuses for anyone else's; it ties each waiting handoff's capability to the workflow, emits `handoff.requested`, opens the first one's surface once the page has loaded, and removes the parameter.
+- **9.2 Tool names** are the id with `.` as `_`.
+- **9.5 Agent names.** The person types the name when creating a user-bound grant: it is their label, not the agent's claim. No server hook verifies names: nothing in a request says which agent sent it. If agents come to sign requests (Web Bot Auth), that is a new design.
+

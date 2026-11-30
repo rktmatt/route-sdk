@@ -7,6 +7,7 @@ import {
   scopeMatches,
   summarize,
   TICKET_HEADER,
+  WORKFLOW_PARAM,
   type ActorKind,
   type ActResponse,
   type DiscoverEntry,
@@ -1112,6 +1113,49 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
   // Join the other tabs now: a tab that never calls anything must still hear which workflows to follow.
   if (typeof window !== "undefined") tabsOf()
+
+  /**
+   * A handoff link from outside the page, such as an MCP agent's, names the workflow (review 9.1): read it as the
+   * person, and tie its waiting handoffs to it, so their call continues it. The parameter is removed, so a reload or
+   * a shared URL doesn't pick it up again. A workflow that isn't this person's is refused by the server, and ignored.
+   */
+  async function pickUpLinkedHandoff(): Promise<void> {
+    const url = new URL(window.location.href)
+    const workflowId = url.searchParams.get(WORKFLOW_PARAM)
+    if (!workflowId) return
+    url.searchParams.delete(WORKFLOW_PARAM)
+    window.history.replaceState(window.history.state, "", url.href)
+
+    const stream = (signal: AbortSignal, after: number) =>
+      fetchImpl(`${basePath}/workflows/${encodeURIComponent(workflowId)}/events${after ? `?after=${after}` : ""}`, {
+        credentials: "same-origin",
+        headers: { accept: "text/event-stream", [ACTOR_HEADER]: "user" },
+        signal,
+      })
+    let waiting: WorkflowHandle["state"]["waitingOn"]
+    try {
+      const handle = await openWorkflow(workflowId, stream, streamOptions)
+      waiting = handle.state.waitingOn
+      handle.close()
+    } catch {
+      return
+    }
+    for (const { capability, reason } of waiting) {
+      handoffWorkflows.set(capability, workflowId)
+      emit({ type: "handoff.requested", capability, reason, workflowId })
+    }
+    const [first] = waiting
+    if (!first) return
+    // After the page has mounted, so a modal's opener is registered.
+    if (document.readyState !== "complete") {
+      await new Promise((resolve) => window.addEventListener("load", resolve, { once: true }))
+    }
+    await nextFrame()
+    open(first.capability)
+      .then((opened) => handoffOpened(first.capability, opened.surface.id, workflowId))
+      .catch(() => {})
+  }
+  if (typeof window !== "undefined") void pickUpLinkedHandoff().catch(() => {})
 
   const webmcp =
     options.webmcp && typeof document !== "undefined"
