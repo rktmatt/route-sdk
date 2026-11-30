@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouteAgent } from "@route-sdk/vue"
 import { onMounted } from "vue"
 
 const dev = import.meta.dev

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouteRuntime } from "@route-sdk/vue"
 import type { GrantView } from "@route-sdk/client"
 
 const runtime = useRouteRuntime()

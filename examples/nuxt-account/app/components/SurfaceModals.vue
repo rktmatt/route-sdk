@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSurface } from "@route-sdk/vue"
 import { markRaw } from "vue"
 import CapabilityModal from "./CapabilityModal.vue"
 import NotificationsForm from "./NotificationsForm.vue"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCapability } from "@route-sdk/vue"
 import { computed } from "vue"
 
 // Deliberately no links to settings: an agent finds them through capabilities, not navigation.
