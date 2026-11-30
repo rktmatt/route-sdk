@@ -45,6 +45,9 @@ export type { WorkflowState } from "@route-sdk/core"
 export { getModelContext, type WebMcpOptions, type WebMcpRegistration } from "./webmcp.ts"
 
 const GRANT_CODES = new Set(["grant_required", "grant_invalid", "grant_scope"])
+/** How long a scope the person refused isn't asked for again in this page. */
+const REFUSAL_COOLDOWN_MS = 10 * 60_000
+
 const GRANT_DENIED: ActResponse = {
   status: "error",
   error: { code: "grant_denied", message: "The person didn't approve this agent for this capability." },
@@ -93,8 +96,12 @@ export interface RouteRuntimeOptions {
    * drawn inside `data-agent-confirm`. Resolve with null when they refuse.
    */
   connect?: GrantPrompt
-  /** The agent's name when it asks for a grant without giving one. Defaults to `"Browser agent"`. */
-  agentName?: string
+  /**
+   * The agent's name in the grant dialog. A string is used when the agent gives none, and the dialog shows a name the
+   * agent gives as its own claim, since nothing in the page can check it. A function decides the name whatever the
+   * agent says, such as for an app's own assistant: `() => "Acme Assistant"`. Defaults to `"Browser agent"`.
+   */
+  agentName?: string | ((claimed: string | undefined) => string)
 }
 
 /**
@@ -269,7 +276,13 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   // The person's calls in flight, by capability: a surface closed meanwhile may be closing because it succeeded.
   const inflight = new Map<string, Promise<unknown>>()
   let manifestPromise: Promise<Manifest> | undefined
-  const agentName = options.agentName ?? "Browser agent"
+  const nameOf = (claimed: string | undefined): { name: string; claimed: boolean } => {
+    if (typeof options.agentName === "function") return { name: options.agentName(claimed), claimed: false }
+    if (claimed !== undefined) return { name: claimed, claimed: true }
+    return { name: options.agentName ?? "Browser agent", claimed: false }
+  }
+  // Scopes the person refused, until when: an agent can't ask again and again until they give in.
+  const refused = new Map<string, number>()
   const storage = grantStorage(basePath)
   let held: HeldGrant | undefined
   let heldLoaded = false
@@ -380,7 +393,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       if (granted && scopeMatches(granted.scopes, capability)) return true
     }
     try {
-      const granted = await connect({ name: agentName, scopes: [...new Set([...before, capability])] })
+      const granted = await connect({ scopes: [...new Set([...before, capability])] })
       return granted !== null && scopeMatches(granted.scopes, capability)
     } catch {
       return false
@@ -395,14 +408,26 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       } catch {
         // Ask anyway, without capability names.
       }
-      const name = input.name ?? agentName
-      const asked = input.ttlMs ? { ...ttl, defaultTtlMs: Math.min(input.ttlMs, ttl.maxTtlMs) } : ttl
-      const prompt = options.connect ?? (typeof document === "undefined" ? undefined : defaultGrantPrompt)
-      const decision = prompt ? await prompt(grantRequest(name, input.scopes, known, asked)) : null
-      if (!decision?.scopes.length) {
+      const agent = nameOf(input.name)
+      const heldScopes = heldGrant()?.grant.scopes ?? []
+      const isHeld = (scope: string) => heldScopes.includes(scope)
+      const now = Date.now()
+      const scopes = [...new Set(input.scopes)].filter((scope) => isHeld(scope) || !((refused.get(scope) ?? 0) > now))
+      const deny = (): null => {
         emit({ type: "grant.denied", scopes: [...input.scopes] })
         return null
       }
+      // Nothing left to ask that the person hasn't just refused: refuse again without a dialog.
+      if (scopes.every(isHeld)) return deny()
+
+      const asked = input.ttlMs ? { ...ttl, defaultTtlMs: Math.min(input.ttlMs, ttl.maxTtlMs) } : ttl
+      const prompt = options.connect ?? (typeof document === "undefined" ? undefined : defaultGrantPrompt)
+      const decision = prompt ? await prompt(grantRequest(agent, scopes, known, asked)) : null
+      for (const scope of scopes) {
+        if (!isHeld(scope) && !decision?.scopes.includes(scope)) refused.set(scope, Date.now() + REFUSAL_COOLDOWN_MS)
+      }
+      if (!decision?.scopes.length) return deny()
+      const { name } = agent
 
       const body = await mintGrant({ agent: { name }, scopes: decision.scopes, ttlMs: decision.ttlMs })
       setHeld(body)

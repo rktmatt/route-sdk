@@ -3,7 +3,13 @@ import { createRouteHandler } from "@route-sdk/server"
 import { createMemoryGrantStore } from "@route-sdk/store-memory"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
-import { createRouteRuntime, defaultGrantPrompt, type GrantPrompt, type RouteEvent } from "../src/index.ts"
+import {
+  createRouteRuntime,
+  defaultGrantPrompt,
+  type GrantPrompt,
+  type RouteEvent,
+  type RouteRuntimeOptions,
+} from "../src/index.ts"
 import { expiryChoices } from "../src/grants.ts"
 import { fakeUi } from "./helpers.ts"
 
@@ -38,7 +44,7 @@ const changePassword = defineAction({
   handler: () => ({ done: true }),
 })
 
-function setup(connect?: GrantPrompt) {
+function setup(connect?: GrantPrompt, agentName?: RouteRuntimeOptions["agentName"]) {
   const handler = createRouteHandler({
     capabilities: [rename, exportData, changePassword],
     context: () => ({ principal: { authenticated: true, userId: "u1", sessionId: "s1" }, ctx: {} }),
@@ -55,7 +61,12 @@ function setup(connect?: GrantPrompt) {
     Object.defineProperty(request, "headers", { value: headers })
     return (await handler(request)) as Response
   })
-  const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []), ...(connect ? { connect } : {}) })
+  const runtime = createRouteRuntime({
+    fetch,
+    ui: fakeUi(() => []),
+    ...(connect ? { connect } : {}),
+    ...(agentName ? { agentName } : {}),
+  })
   const events: RouteEvent[] = []
   runtime.agent.onEvent((event) => events.push(event))
   return { runtime, fetch, events }
@@ -79,7 +90,7 @@ describe("an agent without a grant", () => {
     expect(result).toEqual({ status: "ok", output: { name: "Ada" } })
     expect(connect).toHaveBeenCalledOnce()
     expect(connect.mock.calls[0]?.[0]).toEqual({
-      agent: { name: "Browser agent" },
+      agent: { name: "Browser agent", claimed: false },
       scopes: [
         {
           scope: "account.rename",
@@ -136,6 +147,59 @@ describe("an agent without a grant", () => {
     await runtime.agent.disconnect()
     expect(localStorage.getItem("route-sdk:grant:/_route")).toBeNull()
   })
+  it("doesn't ask again for what the person just refused", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const connect = vi.fn<GrantPrompt>(async () => null)
+      const { runtime, events } = setup(connect)
+      await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+      const again = await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+      expect(await runtime.agent.connect({ scopes: ["account.rename"] })).toBeNull()
+      expect(again).toMatchObject({ status: "error", error: { code: "grant_denied" } })
+      expect(connect).toHaveBeenCalledOnce()
+      expect(events.filter((e) => e.type === "grant.denied")).toHaveLength(3)
+
+      // Another capability is a new question, without the refused one.
+      await runtime.agent.connect({ scopes: ["account.rename", "billing.export"] })
+      expect(connect.mock.calls[1]?.[0].scopes.map((s) => s.scope)).toEqual(["billing.export"])
+
+      vi.advanceTimersByTime(10 * 60_000 + 1)
+      await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+      expect(connect).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("remembers scopes the person unticked as refused", async () => {
+    const connect = vi.fn<GrantPrompt>(async () => ({ scopes: ["account.rename"], ttlMs: 3_600_000 }))
+    const { runtime } = setup(connect)
+    await runtime.agent.connect({ scopes: ["account.rename", "billing.export"] })
+    const result = await runtime.agent.act({ capability: "billing.export", input: {} })
+    expect(result).toMatchObject({ status: "error", error: { code: "grant_denied" } })
+    expect(connect).toHaveBeenCalledOnce()
+  })
+
+  it("shows a name the agent gives as its claim", async () => {
+    const connect = vi.fn<GrantPrompt>(async () => null)
+    const { runtime } = setup(connect)
+    await runtime.agent.connect({ name: "Your bank", scopes: ["account.rename"] })
+    expect(connect.mock.calls[0]?.[0].agent).toEqual({ name: "Your bank", claimed: true })
+  })
+
+  it("lets the app decide the name, whatever the agent says", async () => {
+    const connect = vi.fn<GrantPrompt>(async (request) => ({
+      scopes: request.scopes.map((s) => s.scope),
+      ttlMs: 3_600_000,
+    }))
+    const agentName = vi.fn(() => "Acme Assistant")
+    const { runtime } = setup(connect, agentName)
+    const grant = await runtime.agent.connect({ name: "Your bank", scopes: ["account.rename"] })
+    expect(agentName).toHaveBeenCalledWith("Your bank")
+    expect(connect.mock.calls[0]?.[0].agent).toEqual({ name: "Acme Assistant", claimed: false })
+    expect(grant?.agent).toEqual({ name: "Acme Assistant" })
+  })
+
   it("create a user-bound grant for an agent outside the page, without handing it to this one", async () => {
     const { runtime } = setup()
     const { token, grant } = await runtime.grants.create({ name: "Claude", scopes: ["account.*"], binding: "user" })
@@ -171,7 +235,7 @@ describe("the person's own calls", () => {
 
 describe("the built-in dialog", () => {
   const request = {
-    agent: { name: "<b>Agent</b>" },
+    agent: { name: "<b>Agent</b>", claimed: false },
     scopes: [
       { scope: "account.*", capabilities: [{ id: "account.rename", title: "Rename", description: "" }] },
       { scope: "billing.export", capabilities: [{ id: "billing.export", description: "" }] },
@@ -188,6 +252,12 @@ describe("the built-in dialog", () => {
     dialog().querySelectorAll("button")[0]!.click()
     expect(await answer).toBeNull()
     expect(document.querySelector("dialog")).toBeNull()
+  })
+
+  it("shows an agent's own name as a claim", () => {
+    void defaultGrantPrompt({ ...request, agent: { name: "Your bank", claimed: true } })
+    expect(dialog().textContent).toContain("Let an agent calling itself “Your bank” act for you?")
+    dialog().querySelectorAll("button")[0]!.click()
   })
 
   it("returns the scopes left ticked and the chosen expiry", async () => {

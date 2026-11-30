@@ -99,7 +99,7 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
   - An app replaces it with the `connect` runtime option: `(request) => Promise<{ scopes, ttlMs } | null>`.
 - The token is kept in `localStorage` (`route-sdk:grant:{basePath}`), so every tab and every reload uses it. It is bound to the session anyway. It is dropped on `grant_invalid`.
 - `runtime.grants.list()` and `runtime.grants.revoke(id)` back a "connected agents" settings section.
-- WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling.
+- WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling. A name the agent gives itself is shown as a claim; a function `agentName` overrides it (review 5.7).
 
 ## Not in this step
 

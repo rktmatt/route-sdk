@@ -2,7 +2,11 @@ import { scopeMatches, type GrantView, type Manifest } from "@route-sdk/core"
 
 /** What the person is asked to approve. */
 export interface GrantRequest {
-  agent: { name: string }
+  /**
+   * `claimed`: the name is the agent's own, which nothing in the page can check. Show it as a claim. Otherwise the
+   * app chose it, through the runtime's `agentName` option.
+   */
+  agent: { name: string; claimed: boolean }
   /** Each scope asked for, with the capabilities it covers. */
   scopes: { scope: string; capabilities: { id: string; title?: string; description: string }[] }[]
   ttl: { defaultTtlMs: number; maxTtlMs: number }
@@ -30,14 +34,14 @@ const DAY = 24 * HOUR
 const EXPIRIES = [HOUR, 8 * HOUR, DAY, 7 * DAY, 30 * DAY]
 
 export function grantRequest(
-  name: string,
+  agent: GrantRequest["agent"],
   scopes: readonly string[],
   manifest: Manifest | undefined,
   ttl: GrantRequest["ttl"],
 ): GrantRequest {
   const entries = manifest?.capabilities ?? []
   return {
-    agent: { name },
+    agent: { ...agent },
     scopes: scopes.map((scope) => ({
       scope,
       capabilities: entries
@@ -104,7 +108,9 @@ export const defaultGrantPrompt: GrantPrompt = (request) =>
     const title = element(
       "h2",
       { margin: "0 0 0.25rem", fontSize: "1.05rem" },
-      `Let ${request.agent.name} act for you?`,
+      request.agent.claimed
+        ? `Let an agent calling itself “${request.agent.name}” act for you?`
+        : `Let ${request.agent.name} act for you?`,
     )
     title.id = "route-grant-title"
     const intro = element(
