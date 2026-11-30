@@ -114,7 +114,8 @@ describe("what the agent can't do", () => {
     const result = await replay(await store.read(workflowId, "system"), {
       secrets: { "account.change-password": { current: "old-password", next: SECRET } },
     })
-    expect(result.workflowId).toBe(workflowId)
+    // A replay runs in a fresh store, under a workflow id of its own.
+    expect(result.workflowId).not.toBe(workflowId)
     expect(result.differences).toEqual([])
   })
 })

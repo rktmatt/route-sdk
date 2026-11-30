@@ -129,7 +129,8 @@ const SECRET_VALUES: readonly [string, RegExp][] = [
   ["a JWT", /\beyJ[0-9A-Za-z_-]+\.eyJ[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+/],
 ]
 
-const isProduction = () =>
+/** Whether `NODE_ENV` is `"production"`, in any runtime: false where there is no `process`. */
+export const isProduction = (): boolean =>
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV === "production"
 
 const warned = new Set<string>()

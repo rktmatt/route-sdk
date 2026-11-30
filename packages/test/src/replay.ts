@@ -26,6 +26,7 @@ export interface ComparedEvent {
 }
 
 export interface ReplayResult {
+  /** The replay's own workflow: the server names it, so it differs from the recording's. */
   workflowId: string
   /** The replay's events, read as `system`. */
   events: ProjectedEvent[]
@@ -70,6 +71,8 @@ export async function replay(
   }
 
   const calls: ReplayResult["calls"] = []
+  // The server names workflows: the first call starts one, and the others continue it.
+  let replayedId: string | undefined
   for (const event of ordered.filter(isCall)) {
     const capability = event.capability
     if (!capability) continue
@@ -84,12 +87,13 @@ export async function replay(
       )
     }
     const input = { ...event.data?.input, ...secret }
-    const call = { capability, input, workflowId }
+    const call = { capability, input, ...(replayedId ? { workflowId: replayedId } : {}) }
     const response = actor === "agent" ? await harness.agent.act(call) : await simulateUser(harness).act(call)
+    replayedId ??= response.workflowId
     calls.push({ actor, capability, response })
   }
 
-  const events = await readAll(harness.store.store, workflowId, "system")
+  const events = replayedId ? await readAll(harness.store.store, replayedId, "system") : []
   const before = ordered.map(compared)
   const after = events.map(compared)
   const differences: ReplayDifference[] = []
@@ -98,5 +102,5 @@ export async function replay(
     if (!same(was, now))
       differences.push({ index, ...(was ? { recorded: was } : {}), ...(now ? { replayed: now } : {}) })
   }
-  return { workflowId, events, calls, differences }
+  return { workflowId: replayedId ?? workflowId, events, calls, differences }
 }

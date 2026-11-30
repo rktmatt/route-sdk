@@ -1,4 +1,5 @@
 import {
+  isProduction,
   ACTOR_HEADER,
   createWorkflowFold,
   DEFAULT_BASE_PATH,
@@ -127,9 +128,6 @@ export interface RouteHarness {
 
 /** What `simulateUser` guards: each harness's store and person. */
 const simulated = new WeakMap<RouteHarness, { store: ExecutionStore; user: TestUser }>()
-
-const isProduction = () =>
-  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV === "production"
 
 /**
  * The person, simulated, for a test to act as. Throws unless the harness's store is marked `simulation: true`

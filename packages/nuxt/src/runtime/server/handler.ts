@@ -30,8 +30,12 @@ function handlerFor(baseURL: string): RouteHandler {
         }
       : {}),
     ...(store ? { store } : {}),
-    // A bare GrantStore, or the full grant options.
-    ...(grants ? { grants: "grantContract" in grants ? { store: grants } : grants } : {}),
+    // A bare GrantStore, the full grant options, or false to run without grants in production.
+    ...(grants === false
+      ? { grants }
+      : grants
+        ? { grants: "grantContract" in grants ? { store: grants } : grants }
+        : {}),
   })
   return routeHandler
 }

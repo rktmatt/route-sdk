@@ -111,7 +111,7 @@ describe("simulateUser", () => {
   it("refuses NODE_ENV production, even over store-memory", () => {
     vi.stubEnv("NODE_ENV", "production")
     try {
-      expect(() => simulateUser(createRouteHarness({ capabilities, ctx }))).toThrow(/production/)
+      expect(() => simulateUser(createRouteHarness({ capabilities, ctx, grants: true }))).toThrow(/simulateUser/)
     } finally {
       vi.unstubAllEnvs()
     }

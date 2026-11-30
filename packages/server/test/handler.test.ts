@@ -320,3 +320,30 @@ describe("request safety", () => {
     expect(reuse!.status).toBe(409)
   })
 })
+
+describe("in production without grants", () => {
+  const start =
+    (options: { grants?: false } = {}, capabilities = [changePassword, addToCart]) =>
+    () =>
+      createRouteHandler({ capabilities, ...options })
+
+  it("refuses to start while an action needs the person", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    try {
+      expect(start()).toThrow(/"account.change-password" needs the person.*grants: false/)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("starts with grants: false, with only shared actions, or outside production", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    try {
+      expect(start({ grants: false })).not.toThrow()
+      expect(start({}, [addToCart])).not.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(start()).not.toThrow()
+  })
+})

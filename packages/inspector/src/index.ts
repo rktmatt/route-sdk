@@ -1,5 +1,6 @@
 import {
   createWorkflowFold,
+  isProduction,
   type Audience,
   type Checkpoint,
   type ExecutionStore,
@@ -208,9 +209,6 @@ export function createInspector(options: InspectorOptions): InspectorHandler {
 
   return Object.assign(handler, { matches, path })
 }
-
-const isProduction = () =>
-  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV === "production"
 
 const unknown = (workflowId: string) => failure(404, "unknown_workflow", `No events for workflow "${workflowId}".`)
 

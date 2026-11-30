@@ -34,7 +34,8 @@ export interface ModuleOptions {
   /**
    * File (relative to the server dir, without extension) whose default export is a `GrantStore`, or
    * `{ store, defaultTtlMs?, maxTtlMs? }`. When present, delegation grants are on: agent calls need one the person
-   * approved, and the context must return `principal.sessionId`.
+   * approved, and the context must return `principal.sessionId`. Default-export `false` to run without grants in
+   * production, where the handler otherwise refuses to start while an action needs the person.
    */
   grantsFile: string
   /** Path prefix for Route SDK endpoints, under `app.baseURL`. */

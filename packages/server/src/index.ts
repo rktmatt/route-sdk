@@ -4,6 +4,7 @@ import {
   authorize,
   buildManifest,
   createEvent,
+  isProduction,
   isWorkflow,
   DEFAULT_BASE_PATH,
   MANIFEST_PATH,
@@ -71,8 +72,12 @@ export interface RouteHandlerOptions<Context = unknown> {
   /**
    * Delegation grants (docs/design/008). With them, an agent call needs a grant the person approved, and a person's
    * call that an agent couldn't make needs a one-time ticket. `context` must return `principal.sessionId`.
+   *
+   * Without them, `Route-Actor` is whatever the caller says, so an in-page agent can claim to be the person and skip
+   * a handoff. With `NODE_ENV=production` the handler refuses to start without grants while any action needs the
+   * person (user-owned or `confirm`). Pass `false` to run without them anyway.
    */
-  grants?: GrantOptions
+  grants?: GrantOptions | false
 }
 
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
@@ -152,6 +157,14 @@ function normalizeIssues(issues: readonly StandardSchemaV1.Issue[]): Issue[] {
  * - GET  {base}/grants, POST {base}/grants       list or approve delegation grants (needs grants)
  * - DELETE {base}/grants/{id}                    revoke a grant (needs grants)
  */
+const listIds = (capabilities: readonly Capability[]): string => {
+  const named = capabilities
+    .slice(0, 3)
+    .map((c) => `"${c.id}"`)
+    .join(", ")
+  return capabilities.length > 3 ? `${named} and ${capabilities.length - 3} more` : named
+}
+
 export function createRouteHandler<Context = unknown>(options: RouteHandlerOptions<Context>): RouteHandler {
   const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/$/, "")
   const manifestPath = options.manifestPath ?? MANIFEST_PATH
@@ -178,6 +191,16 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           options.idempotency?.maxEntries ?? 10_000,
         )
 
+  const needsPerson = [...byId.values()].filter(
+    (capability) => capability.kind === "action" && (capability.owner === "user" || capability.confirm),
+  )
+  if (options.grants === undefined && needsPerson.length && isProduction()) {
+    throw new TypeError(
+      `Route SDK: ${listIds(needsPerson)} need${needsPerson.length === 1 ? "s" : ""} the person, ` +
+        "but delegation grants are off, so any in-page agent can claim to be them. Pass `grants` " +
+        "(docs/design/008), or `grants: false` to run without them anyway.",
+    )
+  }
   const gate: GrantGate | undefined = options.grants ? createGrantGate(options.grants, byId) : undefined
   const events = options.events ?? createMemoryEventBus()
   const store = options.store
