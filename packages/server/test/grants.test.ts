@@ -210,6 +210,25 @@ describe("agent calls need a grant", () => {
     expect(stream.headers.get("content-type")).toContain("text/event-stream")
     await stream.body?.cancel()
   })
+
+  it("reads and continues only workflows its grant covers", async () => {
+    const { request, approve, asAgent, act } = setup()
+    // The person's own export: a workflow the agent's grant doesn't cover.
+    const exported = await act("billing.export", {}, { actor: "user" })
+    const id = exported.headers.get(WORKFLOW_HEADER)!
+    const { token } = await approve(["account.*"])
+
+    const read = await request(`/workflows/${id}/events`, asAgent(token))
+    expect(read.status).toBe(403)
+    expect((await errorOf(read)).code).toBe("grant_scope")
+
+    const continued = await request("/act", {
+      ...asAgent(token),
+      body: { capability: "account.rename", input: { name: "A" }, workflowId: id },
+    })
+    expect(continued.status).toBe(403)
+    expect((await errorOf(continued)).code).toBe("grant_scope")
+  })
 })
 
 describe("a person's call an agent couldn't make needs a ticket", () => {

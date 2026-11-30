@@ -101,13 +101,14 @@ describe("recording actions", () => {
     ])
   })
 
-  it("groups calls that name the same workflow", async () => {
+  it("groups calls that continue a workflow the server gave", async () => {
     const { act, store } = setup()
-    await act({ capability: "account.rename", input: { name: "Ada" }, workflowId: "wf_profile" })
-    const second = await act({ capability: "account.rename", input: { name: "Grace" }, workflowId: "wf_profile" })
+    const first = await act({ capability: "account.rename", input: { name: "Ada" } })
+    const workflowId = first.headers.get(WORKFLOW_HEADER)!
+    const second = await act({ capability: "account.rename", input: { name: "Grace" }, workflowId })
 
-    expect(second.headers.get(WORKFLOW_HEADER)).toBe("wf_profile")
-    const asAgent = await history(store, "wf_profile", "agent")
+    expect(second.headers.get(WORKFLOW_HEADER)).toBe(workflowId)
+    const asAgent = await history(store, workflowId, "agent")
     expect(asAgent.map((e) => [e.seq, e.type, e.data?.input])).toEqual([
       [1, "action.requested", { name: "Ada" }],
       [2, "action.completed", undefined],
@@ -160,10 +161,10 @@ describe("recording actions", () => {
 
   it("does not record twice when an idempotency key replays", async () => {
     const { act, store } = setup()
-    const body = { capability: "account.rename", input: { name: "Ada" }, idempotencyKey: "k1", workflowId: "wf_k" }
+    const body = { capability: "account.rename", input: { name: "Ada" }, idempotencyKey: "k1" }
+    const first = await act(body)
     await act(body)
-    await act(body)
-    expect(await history(store, "wf_k")).toHaveLength(2)
+    expect(await history(store, first.headers.get(WORKFLOW_HEADER)!)).toHaveLength(2)
   })
 
   it("leaves queries and the no-store setup alone", async () => {

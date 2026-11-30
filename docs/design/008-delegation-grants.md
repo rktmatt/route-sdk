@@ -26,7 +26,7 @@ A grant is `{ id, userId, sessionId, agent: { name }, scopes, createdAt, expires
 1. A grant is required for `act`, `query`, `live`, and the workflow event stream.
 2. The grant's token must be known, not revoked, and not expired.
 3. Its `userId` and `sessionId` must equal the request's principal. A sign-out, or a new session, ends every grant of the old session.
-4. One of its scopes must match the capability. The workflow stream checks only that the grant is valid: its events are already projected for the agent.
+4. One of its scopes must match the capability. For the workflow stream, and for a call that continues a workflow, the capability is the workflow's first one (review log 0.10): the agent's projection hides what it may not see, but a scope also limits which of the person's workflows it may read at all.
 
 Then `authorize` runs as before, as the agent. The result is grant ∩ the user's permissions: the grant never adds a permission. The principal carries the grant (`principal.grant`), so a `permission` function can look at it.
 

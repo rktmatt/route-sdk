@@ -343,6 +343,29 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       })
     : undefined
 
+  /**
+   * Refuses a workflow that doesn't exist or isn't the principal's, with the same answer: an id alone reveals nothing.
+   * An agent's grant must also cover the workflow's first capability, as it would to call it.
+   */
+  async function ownWorkflow(id: string, principal: Principal): Promise<Response | undefined> {
+    if (!engine) return fail(404, "not_found", "Workflows need a store.")
+    let owner: { exists: boolean; owner?: string; root?: string }
+    try {
+      owner = await engine.ownerOf(id)
+    } catch (error) {
+      // No capability to hand onError: this is a read of the workflow itself.
+      console.error("Route SDK: could not read workflow", id, error)
+      return fail(503, "store_unavailable", "Could not read the workflow.")
+    }
+    if (!owner.exists || !principal.userId || owner.owner !== principal.userId) {
+      return fail(404, "unknown_workflow", "No such workflow.")
+    }
+    if (principal.grant && !(owner.root && scopeMatches(principal.grant.scopes, owner.root))) {
+      return fail(403, "grant_scope", "The grant doesn't cover this workflow.")
+    }
+    return undefined
+  }
+
   async function workflowEvents(request: Request, url: URL, id: string): Promise<Response> {
     if (!store || !engine) return fail(404, "not_found", "Workflows need a store.")
     if (!sameOrigin(request, url)) return fail(403, "cross_origin", "Cross-origin requests are not allowed.")
@@ -361,18 +384,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       if (isRefusal(admitted)) return json(admitted[1], admitted[0])
       principal = admitted.principal
     }
-    let owner: { exists: boolean; owner?: string }
-    try {
-      owner = await engine.ownerOf(id)
-    } catch (error) {
-      // No capability to hand onError: this is a read of the workflow itself.
-      console.error("Route SDK: could not read workflow", id, error)
-      return fail(503, "store_unavailable", "Could not read the workflow.")
-    }
-    // Same answer whether it doesn't exist or isn't yours: an id alone reveals nothing.
-    if (!owner.exists || !principal.userId || owner.owner !== principal.userId) {
-      return fail(404, "unknown_workflow", "No such workflow.")
-    }
+    const refused = await ownWorkflow(id, principal)
+    if (refused) return refused
 
     return sseStream(
       async (sink) => {
@@ -503,6 +516,12 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const caller = await admitCaller(request, { ...base, actor }, capability)
     if (isRefusal(caller)) return json(caller[1], caller[0])
     const principal = caller.principal
+
+    // A caller only continues a workflow the server gave it: one that exists and is its own. New ones get an id here.
+    if (typeof body.workflowId === "string" && store && engine) {
+      const refused = await ownWorkflow(body.workflowId, principal)
+      if (refused) return refused
+    }
 
     const recording =
       store && kind === "action"

@@ -359,6 +359,41 @@ describe("defined workflows", () => {
   })
 })
 
+describe("a workflowId sent by the caller", () => {
+  it("can't reach another user's workflow", async () => {
+    const { act, store } = setup()
+    const { workflowId } = await act({ capability: "account.secure", input: { alerts: true } }, "agent", "u1")
+    const before = await history(store, workflowId!, "system")
+
+    // u2 answers u1's handoff with their own password change.
+    const hijack = await act(
+      { capability: "account.change-password", input: { current: "x", next: "a-much-longer-secret" }, workflowId },
+      "user",
+      "u2",
+    )
+
+    expect(hijack.status).toBe(404)
+    expect(hijack.body.error.code).toBe("unknown_workflow")
+    expect(passwordHandler).not.toHaveBeenCalled()
+    expect(await history(store, workflowId!, "system")).toEqual(before)
+  })
+
+  it("can't name a new workflow: ids are the server's", async () => {
+    const { act, store } = setup()
+    const named = await act(
+      { capability: "account.security-alerts", input: { enabled: true }, workflowId: "wf_mine" },
+      "user",
+    )
+    expect(named.status).toBe(404)
+    expect(named.body.error.code).toBe("unknown_workflow")
+    expect(alertsHandler).not.toHaveBeenCalled()
+    expect(await history(store, "wf_mine", "system")).toEqual([])
+
+    const fresh = await act({ capability: "account.security-alerts", input: { enabled: true } }, "user")
+    expect(fresh.workflowId).toMatch(/^wf_[0-9a-f-]{36}$/)
+  })
+})
+
 describe("workflow event streams", () => {
   it("is readable by its owner only", async () => {
     const { act, stream } = setup()

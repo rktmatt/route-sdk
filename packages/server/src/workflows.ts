@@ -28,6 +28,8 @@ export interface OpenHandoff {
 export interface EngineState {
   /** The user whose session started it. */
   owner?: string
+  /** The capability of its first event: what an agent's grant must cover to read or continue it. */
+  root?: string
   /** Set for a defined workflow, by `workflow.started`. */
   workflow?: { capability: string; input: unknown; actor: ActorKind }
   /** Output of each completed step, by step index. */
@@ -50,6 +52,7 @@ function fold(state: EngineState, event: ProjectedEvent, first: boolean): Engine
     // An agent's id names its grant; the workflow belongs to the user it acted for.
     const owner = event.actor.kind === "agent" ? event.actor.onBehalfOf : event.actor.id
     if (owner) next.owner = owner
+    if (event.capability) next.root = event.capability
   }
   switch (event.type) {
     case "workflow.started":
@@ -158,7 +161,7 @@ export interface WorkflowEngine<Context> {
   ): Promise<void>
   openHandoff(workflowId: string, capability: Capability, reason: Handoff["reason"]): Promise<Handoff>
   hasOpenHandoff(workflowId: string, capability: string): Promise<boolean>
-  ownerOf(workflowId: string): Promise<{ exists: boolean; owner?: string }>
+  ownerOf(workflowId: string): Promise<{ exists: boolean; owner?: string; root?: string }>
 }
 
 export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): WorkflowEngine<Context> {
@@ -437,10 +440,14 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
     return state.open.some((open) => open.capability === capability)
   }
 
-  /** The user who owns the workflow, or undefined when it doesn't exist or nobody signed in started it. */
-  async function ownerOf(workflowId: string): Promise<{ exists: boolean; owner?: string }> {
+  /** The user who owns the workflow, or undefined when it doesn't exist or nobody signed in started it; and its root. */
+  async function ownerOf(workflowId: string): Promise<{ exists: boolean; owner?: string; root?: string }> {
     const { state, seq } = await load(workflowId)
-    return { exists: seq > 0, ...(state.owner ? { owner: state.owner } : {}) }
+    return {
+      exists: seq > 0,
+      ...(state.owner ? { owner: state.owner } : {}),
+      ...(state.root ? { root: state.root } : {}),
+    }
   }
 
   return { start, handBack, openHandoff, hasOpenHandoff, ownerOf }
