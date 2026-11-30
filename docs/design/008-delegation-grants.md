@@ -1,6 +1,6 @@
 # 008 — Delegation grants
 
-Status: done · Date: 2026-11-26 · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
+Status: done · Date: 2026-11-26 · Updated: 2026-11-30 (review 4.15–4.20, 5.2, 5.7–5.9) · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
 
 001 §6 says an in-page agent inherits the person's session, and that the actor is self-declared until grants exist. A grant fixes the first: the person approves an agent once, for some capabilities and for a while. Tickets narrow the second.
 
@@ -12,12 +12,12 @@ The maintainer chose the recommended option for each question.
 | --- | --- |
 | Approval surface | A built-in connect modal, which an app may replace. |
 | Scopes and expiry | The capability ids or globs the agent asks for, which the person may narrow. Bound to the session. 8 hours by default, at most 30 days (both set by the app). |
-| Default | Once the app configures grants, agent calls without one are refused. Without that configuration, nothing changes. |
+| Default | Once the app configures grants, agent calls without one are refused. Without that configuration, nothing changes, except in production: with `NODE_ENV=production`, the handler refuses to start without grants while an action needs the person (user-owned or `confirm`), since an in-page agent could otherwise claim to be the person. `grants: false` opts out. |
 | `Route-Actor: user` | A person's call that an agent couldn't make directly needs a one-time ticket. |
 
 ## Grants
 
-A grant is `{ id, userId, sessionId, agent: { name }, scopes, createdAt, expiresAt, revokedAt? }`. Its token is 32 random bytes, sent as `Route-Grant`. The server stores only the token's SHA-256.
+A grant is `{ id, userId, sessionId, binding?, agent: { name }, scopes, createdAt, expiresAt, revokedAt? }`. `binding` is `"session"` unless it is `"user"`, for agents outside the page ([011](./011-mcp-adapter.md)). Its token is 32 random bytes, sent as `Route-Grant`. The server stores only the token's SHA-256.
 
 **Scopes.** A scope is a capability id (`account.update-profile`), a prefix glob (`account.*`, any id starting `account.`), or `*`. A grant covers a capability when one of its scopes matches the id. `*` is stored as the ids that exist when the person approves, so a grant never grows to cover capabilities added later; a prefix glob keeps matching new ids under its prefix.
 
@@ -27,6 +27,8 @@ A grant is `{ id, userId, sessionId, agent: { name }, scopes, createdAt, expires
 2. The grant's token must be known, not revoked, and not expired.
 3. Its `userId` and `sessionId` must equal the request's principal. A sign-out, or a new session, ends every grant of the old session.
 4. One of its scopes must match the capability. For the workflow stream, and for a call that continues a workflow, the capability is the workflow's first one (review log 0.10): the agent's projection hides what it may not see, but a scope also limits which of the person's workflows it may read at all.
+
+Open streams follow the grant: a live query re-checks it on each run, and a workflow stream before each new event. A revoke through the server closes them at once (review 4.20).
 
 Then `authorize` runs as before, as the agent. The result is grant ∩ the user's permissions: the grant never adds a permission. The principal carries the grant (`principal.grant`), so a `permission` function can look at it.
 
@@ -50,7 +52,7 @@ The server can't tell the person's call from an in-page script's: they share the
 
 - A `user` call needs a ticket when the same call by an agent would not run directly: `authorize` as the agent returns a handoff, or refuses because the capability isn't the agent's. This covers user-owned and `confirm` actions. Queries are not covered: the person's pages read as `user` all the time.
 - `POST {base}/tickets` with `{ capability }`, as `user`, returns `{ ticket, expiresAt }`. A ticket is single-use, bound to the session and the capability, and expires after 2 minutes.
-- The call sends it as `Route-Ticket`. Without one, the server answers `403 ticket_required`. The client's `runtime.call` (app code, never the agent object) then takes a ticket and retries once, so app code doesn't change.
+- The call sends it as `Route-Ticket`. Without one, the server answers `403 ticket_required`. The client's `runtime.call` (app code, never the agent object) takes a ticket up front for an action the manifest marks `owner: "user"` or `confirm`, and for any other call refused with `ticket_required` takes one and retries once, so app code doesn't change. If `/tickets` answers 404, the server has no grants and the client stops taking tickets up front (review 5.2).
 - Approving a grant needs a ticket for the reserved id `route.grant`.
 
 This applies whenever grants are on, not only once a session holds a grant. The decision gate tied tickets to sessions that hold a grant. Without one, an agent could simply not ask for a grant and claim `user`. That would make grants optional for exactly the agents they exist to stop.
@@ -98,7 +100,9 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
   - It offers expiries up to the maximum, with the default preselected, and Approve and Deny buttons.
   - An app replaces it with the `connect` runtime option: `(request) => Promise<{ scopes, ttlMs } | null>`.
 - The token is kept in `localStorage` (`route-sdk:grant:{basePath}`), so every tab and every reload uses it. It is bound to the session anyway. It is dropped on `grant_invalid`.
+- Scopes the person refused or unticked aren't asked for again in that page for 10 minutes: a call that needs only those returns `grant_denied` without a dialog (review 5.8).
 - `runtime.grants.list()` and `runtime.grants.revoke(id)` back a "connected agents" settings section.
+- The page holds one grant, shared by its tabs, so it approves the page's agent, whichever script calls the bridge (review 5.9).
 - WebMCP tools go through the agent object, so they get the same flow. The agent's name is the runtime's `agentName` option, `"Browser agent"` by default: nothing tells the page which agent is calling. A name the agent gives itself is shown as a claim; a function `agentName` overrides it (review 5.7).
 
 ## Not in this step

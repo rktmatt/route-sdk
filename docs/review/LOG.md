@@ -126,3 +126,14 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | 5.13 | A handoff whose surface can't open looked like a failure, or like an open form | `act` threw after the server handed off (WebMCP: `internal`); deferred opens always said "Its form is open" and failed silently | `act` resolves with `openError`; the WebMCP message says open, opening, or "finish it in the app" | done |
 | 5.14 | WebMCP `execute` destructured `{ signal }` | Spec passes a client without `signal`; nothing passed threw | `client?.signal`; unexpected errors are `internal_error` like the server | done |
 | 5.15 | Handoff could wait for the person | `requestUserInteraction` unused | Noted in doc 002 A.6 | todo |
+
+## Session 6: design docs 004–008
+
+| # | Topic | Finding | Decision | Status |
+| --- | --- | --- | --- | --- |
+| 6.1 | Doc 004 behind the code | Said live queries never reconnect and invalidation by user wasn't done; no word of SSE ids, buffer bound, grant re-checks | Updated in place, with review refs | done |
+| 6.2 | Doc 005 shapes | Missing `actor.onBehalfOf`, `redactedOutput`, `simulation?`, `list?()`, the credential warning | Updated in place | done |
+| 6.3 | Doc 006 limits | Said the resume lock was future work and agents had no identity; missing 4.1, `workflow_changed`, secret refusals, `grant_revoked`, `step:<n>:failed` | Updated in place | done |
+| 6.4 | Doc 007 | Missing stream reconnection, `handle.error`, `handoff.dismissed` | Updated in place | done |
+| 6.5 | Doc 008 default | "Without that configuration, nothing changes", while production refuses to start without grants when an action needs the person; missing `binding`, streams following the grant, up-front tickets, refusal pause, one grant per page | Updated in place | done |
+| 6.6 | No guide for an app's own design system (from 3.17) | — | Concepts page "Your design system": one behaviour library per page, owned components on UI SDK parts, dialogs as surfaces, what the agent sees, moving from shadcn-vue or Nuxt UI | done |
