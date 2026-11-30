@@ -19,7 +19,7 @@ function stream() {
 
 function setup(answer: () => Response | Promise<Response>) {
   const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => answer())
-  const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+  const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []), reconnectDelay: () => 0 })
   return { fetch, runtime }
 }
 
@@ -38,9 +38,6 @@ describe("live queries", () => {
     server.raw('event: result\ndata: {"status":"ok",')
     server.raw('"output":{"name":"Grace"}}\n\n')
     expect((await iterator.next()).value).toEqual({ status: "ok", output: { name: "Grace" } })
-
-    server.end()
-    expect(await iterator.next()).toEqual({ value: undefined, done: true })
 
     const [url, init] = fetch.mock.calls[0]!
     expect(url).toBe("/_route/live/account.profile")
@@ -75,13 +72,54 @@ describe("live queries", () => {
     ])
   })
 
-  it("reports a lost connection", async () => {
-    const server = stream()
-    const { runtime } = setup(() => server.response)
-    const iterator = runtime.live("account.profile", {}, { actor: "user" })[Symbol.asyncIterator]()
-    server.fail()
-    expect((await iterator.next()).value).toMatchObject({ status: "error", error: { code: "network_error" } })
-    expect((await iterator.next()).done).toBe(true)
+  it("reconnects after a lost connection, or a close without an error", async () => {
+    const servers = [stream(), stream(), stream()]
+    let opened = 0
+    const { fetch, runtime } = setup(() => servers[opened++]!.response)
+    const live = runtime.live("account.profile", {}, { actor: "user" })
+    const iterator = live[Symbol.asyncIterator]()
+
+    servers[0]!.send("result", { status: "ok", output: 1 })
+    expect((await iterator.next()).value).toEqual({ status: "ok", output: 1 })
+    servers[0]!.fail()
+    servers[1]!.send("result", { status: "ok", output: 2 })
+    // No network_error in between: the last result stands until the next one.
+    expect((await iterator.next()).value).toEqual({ status: "ok", output: 2 })
+    servers[1]!.end()
+    servers[2]!.send("result", { status: "ok", output: 3 })
+    expect((await iterator.next()).value).toEqual({ status: "ok", output: 3 })
+    expect(fetch).toHaveBeenCalledTimes(3)
+    live.close()
+  })
+
+  it("stops when reconnecting is refused, and retries a proxy's 5xx", async () => {
+    const first = stream()
+    const answers = [
+      () => first.response,
+      () => new Response("Bad gateway", { status: 502 }),
+      () =>
+        Response.json({ status: "error", error: { code: "unauthenticated", message: "Sign in." } }, { status: 401 }),
+    ]
+    const { fetch, runtime } = setup(() => answers.shift()!())
+    const results: unknown[] = []
+    const done = (async () => {
+      for await (const result of runtime.live("account.profile", {}, { actor: "user" })) results.push(result)
+    })()
+    first.send("result", { status: "ok", output: 1 })
+    first.end()
+    await done
+    expect(results).toEqual([
+      { status: "ok", output: 1 },
+      { status: "error", error: { code: "unauthenticated", message: "Sign in." } },
+    ])
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it("reports a first request that never reached the server", async () => {
+    const { runtime } = setup(() => Promise.reject(new TypeError("offline")))
+    const results: unknown[] = []
+    for await (const result of runtime.live("account.profile", {}, { actor: "user" })) results.push(result)
+    expect(results).toEqual([expect.objectContaining({ error: expect.objectContaining({ code: "network_error" }) })])
   })
 
   it("aborts the request on close and ends the iteration", async () => {
@@ -127,6 +165,7 @@ describe("followLive", () => {
     followLive(runtime.live("account.profile", {}, { actor: "user" }), (r) => results.push(r), ended)
     server.send("result", { status: "ok", output: 1 })
     await vi.waitFor(() => expect(results).toEqual([{ status: "ok", output: 1 }]))
+    server.send("error", { status: "error", error: { code: "forbidden", message: "Signed out." } })
     server.end()
     await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce())
   })

@@ -27,6 +27,10 @@ function stream() {
     response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
     send: (e: ProjectedEvent) => write("event", e),
     ready: () => write("ready", { seq }),
+    error: (error: { code: string; message: string }) => {
+      write("error", { status: "error", error })
+      controller.close()
+    },
     end: () => controller.close(),
   }
 }
@@ -57,9 +61,65 @@ describe("openWorkflow", () => {
     expect((await iterator.next()).value).toMatchObject({ type: "workflow.completed" })
     expect(handle.state).toMatchObject({ status: "completed", output: { done: true } })
 
-    server.end()
+    // The server ends a stream it won't keep with an error, and the handle says why.
+    server.error({ code: "grant_invalid", message: "This grant is unknown, expired or revoked." })
     expect(await iterator.next()).toEqual({ value: undefined, done: true })
     expect(handle.closed).toBe(true)
+    expect(handle.error).toMatchObject({ code: "grant_invalid" })
+  })
+
+  it("reconnects from the last seq after a drop, and reads what it missed as live", async () => {
+    const servers = [stream(), stream()]
+    const opens: number[] = []
+    const seen: [string, boolean][] = []
+    const onEnd = vi.fn()
+    const opening = openWorkflow(
+      "wf_1",
+      async (_signal, after) => (opens.push(after), servers[opens.length - 1]!.response),
+      {
+        reconnectDelay: () => 0,
+        onEvent: (e, live) => seen.push([e.type, live]),
+        onEnd,
+      },
+    )
+    servers[0]!.send(event("handoff.opened", { capability: "account.change-password" }))
+    servers[0]!.ready()
+    const handle = await opening
+    servers[0]!.end()
+
+    const changed = handle.changed()
+    servers[1]!.send(event("handoff.completed", { capability: "account.change-password" }))
+    servers[1]!.ready()
+    expect(await changed).toMatchObject({ seq: 2 })
+    expect(opens).toEqual([0, 1])
+    expect(seen).toEqual([
+      ["handoff.opened", false],
+      ["handoff.completed", true],
+    ])
+    expect(handle.closed).toBe(false)
+
+    handle.close()
+    expect(onEnd).toHaveBeenCalledOnce()
+  })
+
+  it("ends for good when reconnecting is refused", async () => {
+    const server = stream()
+    const answers = [
+      () => server.response,
+      () =>
+        Response.json(
+          { status: "error", error: { code: "unknown_workflow", message: "No such workflow." } },
+          { status: 404 },
+        ),
+    ]
+    const onEnd = vi.fn()
+    const opening = openWorkflow("wf_1", async () => answers.shift()!(), { reconnectDelay: () => 0, onEnd })
+    server.ready()
+    const handle = await opening
+    server.end()
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce())
+    expect(handle.closed).toBe(true)
+    expect(handle.error).toMatchObject({ code: "unknown_workflow" })
   })
 
   it("rejects when the workflow can't be read", async () => {
@@ -116,7 +176,7 @@ describe("the runtime follows workflows", () => {
       root.dataset.surface = "password-form"
       document.body.append(root)
     })
-    const runtime = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => []) })
+    const runtime = createRouteRuntime({ fetch, navigate, ui: fakeUi(() => []), reconnectDelay: () => 0 })
     const events: RouteEvent[] = []
     runtime.agent.onEvent((e) => events.push(e))
     return { server, servers, answers, fetch, navigate, runtime, events }
@@ -170,6 +230,37 @@ describe("the runtime follows workflows", () => {
       capability: "account.change-password",
       workflowId: "wf_1",
     })
+  })
+
+  it("reports the person's call itself once the workflow's stream ends for good", async () => {
+    const { server, answers, fetch, runtime, events } = setup()
+    answers.push(handoff)
+    await runtime.agent.act({ capability: "account.change-password", open: false })
+    server.ready()
+    await vi.waitFor(() =>
+      expect(fetch.mock.calls.some(([url]) => String(url).includes("/workflows/wf_1/"))).toBe(true),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    server.error({ code: "grant_invalid", message: "Revoked." })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    answers.push({ status: "ok", output: { sessionsRevoked: 3 } })
+    await runtime.call("action", "account.change-password", {}, { actor: "user" })
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "action.completed", capability: "account.change-password", actor: "user" }),
+    )
+  })
+
+  it("follows again from the last seq when the workflow's stream drops", async () => {
+    const { server, servers, answers, fetch, runtime } = setup()
+    answers.push(handoff)
+    await runtime.agent.act({ capability: "account.change-password", open: false })
+    server.send(event("handoff.opened", { capability: "account.change-password" }))
+    server.ready()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    server.end()
+    await vi.waitFor(() => expect(servers).toHaveLength(2))
+    expect(fetch.mock.calls.map(([url]) => String(url))).toContain("/_route/workflows/wf_1/events?after=1")
   })
 
   it("opens a handoff it didn't ask for, in the focused tab", async () => {

@@ -102,6 +102,11 @@ export interface RouteRuntimeOptions {
    * agent says, such as for an app's own assistant: `() => "Acme Assistant"`. Defaults to `"Browser agent"`.
    */
   agentName?: string | ((claimed: string | undefined) => string)
+  /**
+   * Milliseconds to wait before reconnecting a live query or a workflow stream that dropped, by attempt (from 0).
+   * Defaults to 1 second, doubling up to 30.
+   */
+  reconnectDelay?: (attempt: number) => number
 }
 
 /**
@@ -276,6 +281,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   // The person's calls in flight, by capability: a surface closed meanwhile may be closing because it succeeded.
   const inflight = new Map<string, Promise<unknown>>()
   let manifestPromise: Promise<Manifest> | undefined
+  const streamOptions = options.reconnectDelay ? { reconnectDelay: options.reconnectDelay } : {}
   const nameOf = (claimed: string | undefined): { name: string; claimed: boolean } => {
     if (typeof options.agentName === "function") return { name: options.agentName(claimed), claimed: false }
     if (claimed !== undefined) return { name: claimed, claimed: true }
@@ -630,24 +636,26 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
   function live(capability: string, input: unknown, { actor }: { actor: ActorKind }): LiveQuery {
     // The input goes in the body, never the URL, which proxies and access logs keep.
     const body = JSON.stringify({ input: input ?? {} })
-    return openLiveQuery((signal) =>
-      fetchImpl(`${basePath}/live/${encodeURIComponent(capability)}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          accept: "text/event-stream",
-          "content-type": "application/json",
-          [ACTOR_HEADER]: actor,
-          ...(actor === "agent" ? agentHeaders() : {}),
-        },
-        body,
-        signal,
-      }),
+    return openLiveQuery(
+      (signal) =>
+        fetchImpl(`${basePath}/live/${encodeURIComponent(capability)}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            accept: "text/event-stream",
+            "content-type": "application/json",
+            [ACTOR_HEADER]: actor,
+            ...(actor === "agent" ? agentHeaders() : {}),
+          },
+          body,
+          signal,
+        }),
+      streamOptions,
     )
   }
 
-  const workflowStream = (workflowId: string) => (signal: AbortSignal) =>
-    fetchImpl(`${basePath}/workflows/${encodeURIComponent(workflowId)}/events`, {
+  const workflowStream = (workflowId: string) => (signal: AbortSignal, after: number) =>
+    fetchImpl(`${basePath}/workflows/${encodeURIComponent(workflowId)}/events${after ? `?after=${after}` : ""}`, {
       credentials: "same-origin",
       headers: { accept: "text/event-stream", [ACTOR_HEADER]: "agent", ...agentHeaders() },
       signal,
@@ -714,18 +722,24 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     if (typeof window === "undefined" || followed.has(workflowId)) return
     if (share) tabsOf().follow(workflowId)
     let handle: WorkflowHandle | undefined
-    const pending = openWorkflow(workflowId, workflowStream(workflowId), (event, isLive) => {
-      onWorkflowEvent(workflowId, event, isLive)
-      // Nothing more will happen: stop following.
-      if (isLive && handle && (handle.state.status === "completed" || handle.state.status === "failed")) {
-        handle.close()
+    const pending = openWorkflow(workflowId, workflowStream(workflowId), {
+      ...streamOptions,
+      onEvent: (event, isLive) => {
+        onWorkflowEvent(workflowId, event, isLive)
+        // Nothing more will happen: stop following.
+        if (isLive && handle && (handle.state.status === "completed" || handle.state.status === "failed")) {
+          handle.close()
+        }
+      },
+      // Ended for good, finished or refused: the page reports this workflow's calls itself again.
+      onEnd: () => {
         followed.delete(workflowId)
         connected.delete(workflowId)
-      }
+      },
     })
       .then((opened) => {
         handle = opened
-        connected.add(workflowId)
+        if (!opened.closed) connected.add(workflowId)
         return opened
       })
       .catch(() => {
@@ -1056,7 +1070,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         workflowId,
         () => {
           follow(workflowId)
-          return openWorkflow(workflowId, workflowStream(workflowId))
+          return openWorkflow(workflowId, workflowStream(workflowId), streamOptions)
         },
         (handle) => handle.state.status,
       ),

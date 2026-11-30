@@ -104,7 +104,7 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | 4.19 | Agent names are self-declared | `agent.name` comes from the agent and is shown to the person when approving | The approval UI says the name is the agent's own claim | todo (Session 5) |
 | 4.20 | Workflow stream outlives its grant | Checked once at open: after a revoke (or the session ending) the agent kept receiving the workflow's events. Test added, failing | Both: re-check access before each new event (events are rare; also covers expiry, store-side revokes and logout, which no push sees), queued to keep order; and `grant.revoked` on the event bus, published by `DELETE /grants/{id}`, ends workflow streams and live queries under that grant at once. Four tests, failing before | done |
 | 4.21 | Meaningless SSE ids | `id:` was a per-stream counter from 1; the client ignores it and `EventSource` can't send `Route-Actor` | Removed; resuming uses `after=seq` | done |
-| 4.22 | Unbounded SSE buffer | `enqueue` ignored `desiredSize`: a connected client that stopped reading grew server memory | `maxBufferedBytes` (1 MB) ends the stream past it. Client reconnect: Session 5 | done |
+| 4.22 | Unbounded SSE buffer | `enqueue` ignored `desiredSize`: a connected client that stopped reading grew server memory | `maxBufferedBytes` (1 MB) ends the stream past it. Client reconnect: 5.11 | done |
 | 4.23 | `start` throwing left the heartbeat running | The stream errored, the interval ran until its next tick | Caught: logged, stream ended | done |
 
 ## Session 5: `@route-sdk/client`
@@ -120,3 +120,6 @@ Verified in the browser (2026-11-30), as an agent through `window.routeSdk`: det
 | 5.7 | Agent's name shown as fact (4.19) | `Let ${name} act for you?` with the name the agent chose | Dialog shows it as a claim; `agentName` may be a function that decides it. Verified names (server hook) with MCP, Session 9 | done |
 | 5.8 | Agent can re-prompt until the person gives in | Every refused call and `connect` opened the dialog again | Refused or unticked scopes aren't asked again for 10 minutes in the page | done |
 | 5.9 | One grant for every script in the page | Undocumented | Documented in Security | done |
+| 5.10 | Dropped workflow stream silenced the page | `connected` kept the id after the stream ended, so neither stream nor page reported the person's call; `event: error` ignored | Reconnects from `after=<seq>` with backoff; ends for good on `event: error` or a refusal, exposing `handle.error`, and the page reports again | done |
+| 5.11 | Live queries never reconnected (4.22) | A drop ended the query with `network_error`, a clean close ended it silently | Reconnect with backoff (1 s doubling to 30 s), keeping the last result; stop on refusal or a closing error; `reconnectDelay` option | done |
+| 5.12 | SSE parser bent the spec | Data lines joined without `\n`, all leading spaces dropped, bare CR unsupported | Follows the spec | done |
