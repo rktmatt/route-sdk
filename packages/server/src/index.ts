@@ -1,6 +1,8 @@
 import {
   ACTOR_HEADER,
   assertStoreContract,
+  readProjected,
+  subscribeProjected,
   authorize,
   buildManifest,
   createEvent,
@@ -100,6 +102,10 @@ const isRefusal = (value: unknown): value is Refusal => Array.isArray(value)
 const internalError: ActResponse = {
   status: "error",
   error: { code: "internal_error", message: "Could not check access." },
+}
+const storeLost: ActResponse = {
+  status: "error",
+  error: { code: "store_unavailable", message: "The history stopped updating. Reconnect to follow it again." },
 }
 const grantRevoked: ActResponse = {
   status: "error",
@@ -460,22 +466,34 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
 
     return sseStream(
       async (sink) => {
-        // Past events first, then `ready`, then live from the last one read: subscribe replays anything appended
-        // in between, so nothing is lost or repeated whatever the store.
-        let seq = after
-        for await (const event of store.read(id, { audience, after })) {
-          if (sink.signal.aborted) return () => {}
-          sink.send("event", event)
-          seq = event.seq
-        }
-        sink.send("ready", { seq })
-
         const end = (response: ActResponse) => {
           sink.send("error", response)
           sink.close()
         }
-        // One at a time, so events keep their order while each waits for its check.
-        let queue = Promise.resolve()
+        // One at a time, so events keep their order while each waits for its check. Nothing runs before `ready`.
+        let markReady!: () => void
+        let queue = new Promise<void>((resolve) => (markReady = resolve))
+        // A revoke through this server ends the stream at once, without waiting for the next event. Listen before
+        // reading the past, so a revoke meanwhile isn't missed.
+        const stopRevokes = grantId
+          ? events.subscribe((event) => {
+              if (event.type === "grant.revoked" && event.grantId === grantId) {
+                queue = queue.then(() => end(grantRevoked))
+              }
+            })
+          : () => {}
+
+        // Past events first, then `ready`, then live from the last one read: subscribe replays anything appended
+        // in between, so nothing is lost or repeated whatever the store.
+        let seq = after
+        for await (const event of readProjected(store, id, { audience, after })) {
+          if (sink.signal.aborted) return stopRevokes
+          sink.send("event", event)
+          seq = event.seq
+        }
+        sink.send("ready", { seq })
+        markReady()
+
         const forward = (event: ProjectedEvent) => {
           queue = queue.then(async () => {
             if (sink.signal.aborted) return
@@ -487,15 +505,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
             else sink.send("event", event)
           })
         }
-        const stopEvents = store.subscribe(id, { audience, after: seq }, forward)
-        // A revoke through this server ends the stream at once, without waiting for the next event.
-        const stopRevokes = grantId
-          ? events.subscribe((event) => {
-              if (event.type === "grant.revoked" && event.grantId === grantId) {
-                queue = queue.then(() => end(grantRevoked))
-              }
-            })
-          : () => {}
+        // A subscription the store can't keep ends the stream, so the client reconnects instead of waiting.
+        const stopEvents = subscribeProjected(store, id, { audience, after: seq }, forward, (error) => {
+          console.error(`Route SDK: the store stopped delivering workflow "${id}".`, error)
+          queue = queue.then(() => end(storeLost))
+        })
         return () => {
           stopEvents()
           stopRevokes()

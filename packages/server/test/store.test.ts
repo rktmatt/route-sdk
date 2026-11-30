@@ -1,4 +1,4 @@
-import { defineAction, RouteError, type ExecutionStore, type ProjectedEvent } from "@route-sdk/core"
+import { defineAction, RouteError, type ExecutionStore, type ProjectedEvent, readProjected } from "@route-sdk/core"
 import { createMemoryStore } from "@route-sdk/store-memory"
 import { describe, expect, it, vi } from "vitest"
 import { z } from "zod"
@@ -50,7 +50,7 @@ function setup(store: ExecutionStore = createMemoryStore()) {
 
 async function history(store: ExecutionStore, workflowId: string, audience: "user" | "agent" = "user") {
   const events: ProjectedEvent[] = []
-  for await (const event of store.read(workflowId, { audience })) events.push(event)
+  for await (const event of readProjected(store, workflowId, { audience })) events.push(event)
   return events
 }
 
@@ -180,8 +180,8 @@ describe("recording actions", () => {
   })
 
   it("refuses a store built for another contract", () => {
-    expect(() => createRouteHandler({ capabilities: [], store: { contract: 2 } as unknown as ExecutionStore })).toThrow(
-      /contract 2/,
+    expect(() => createRouteHandler({ capabilities: [], store: { contract: 1 } as unknown as ExecutionStore })).toThrow(
+      /contract 1/,
     )
   })
 })

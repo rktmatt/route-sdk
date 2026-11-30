@@ -5,6 +5,7 @@ import {
   DEFAULT_BASE_PATH,
   GRANT_CAPABILITY,
   GRANT_HEADER,
+  readProjected,
   TICKET_HEADER,
   type ActorKind,
   type ActResponse,
@@ -16,7 +17,7 @@ import {
   type GrantView,
   type Principal,
   type ProjectedEvent,
-  type ReadOptions,
+  type ProjectedReadOptions,
   type WorkflowState,
 } from "@route-sdk/core"
 import {
@@ -110,7 +111,7 @@ export interface TestUser {
 /** The store as each audience reads it. */
 export interface TestStore {
   /** Every event of a workflow, projected for `audience` (`"agent"` by default). */
-  read(workflowId: string, audience?: Audience | ReadOptions): Promise<ProjectedEvent[]>
+  read(workflowId: string, audience?: Audience | ProjectedReadOptions): Promise<ProjectedEvent[]>
   /** The store itself. */
   readonly store: ExecutionStore
 }
@@ -158,11 +159,11 @@ const codeOf = (response: TestResponse): string | undefined =>
 export async function readAll(
   store: ExecutionStore,
   workflowId: string,
-  audience: Audience | ReadOptions = "agent",
+  audience: Audience | ProjectedReadOptions = "agent",
 ): Promise<ProjectedEvent[]> {
   const options = typeof audience === "string" ? { audience } : audience
   const events: ProjectedEvent[] = []
-  for await (const event of store.read(workflowId, options)) events.push(event)
+  for await (const event of readProjected(store, workflowId, options)) events.push(event)
   return events
 }
 
@@ -350,7 +351,7 @@ export function createRouteHarness<Context = unknown>(options: RouteHarnessOptio
     handler,
     agent,
     store: {
-      read: (workflowId: string, audience?: Audience | ReadOptions) => readAll(store, workflowId, audience),
+      read: (workflowId: string, audience?: Audience | ProjectedReadOptions) => readAll(store, workflowId, audience),
       store,
     },
     request,

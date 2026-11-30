@@ -4,8 +4,8 @@ import {
   STORE_CONTRACT,
   type ExecutionEventType,
   type ExecutionStore,
+  type ExecutionEvent,
   type PendingEvent,
-  type ProjectedEvent,
 } from "@route-sdk/core"
 import { describe, expect, it, vi } from "vitest"
 import { z } from "zod"
@@ -46,8 +46,8 @@ const createToken = defineAction({
   handler: () => null,
 })
 
-async function collect(iterable: AsyncIterable<ProjectedEvent>): Promise<ProjectedEvent[]> {
-  const events: ProjectedEvent[] = []
+async function collect(iterable: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
+  const events: ExecutionEvent[] = []
   for await (const item of iterable) events.push(item)
   return events
 }
@@ -113,14 +113,14 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           await store.append(a, [event(a), event(a)])
           const [onlyB] = await store.append(b, [event(b)])
           expect(onlyB?.seq).toBe(1)
-          expect(await collect(store.read(b, { audience: "user" }))).toHaveLength(1)
+          expect(await collect(store.read(b))).toHaveLength(1)
         }))
 
       it("rejects a batch holding another workflow's event, and stores none of it", () =>
         withStore(async (store) => {
           const id = workflow()
           await expect(store.append(id, [event(id), event(workflow())])).rejects.toThrow(/workflow/i)
-          expect(await collect(store.read(id, { audience: "user" }))).toEqual([])
+          expect(await collect(store.read(id))).toEqual([])
         }))
 
       it("does not append an idempotency key twice, in later batches or the same one", () =>
@@ -135,7 +135,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
 
           expect(again.map((e) => e.seq)).toEqual([1, 2, 2])
           expect(again[0]).toEqual(original)
-          expect(await collect(store.read(id, { audience: "user" }))).toHaveLength(2)
+          expect(await collect(store.read(id))).toHaveLength(2)
         }))
 
       it("scopes idempotency keys to their workflow", () =>
@@ -152,7 +152,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           const id = workflow()
           const [stored] = await store.append(id, [event(id)])
           if (stored?.data?.input) stored.data.input.name = "tampered"
-          const [read] = await collect(store.read(id, { audience: "user" }))
+          const [read] = await collect(store.read(id))
           expect(read?.data?.input?.name).toBe("Ada")
         }))
     })
@@ -162,27 +162,26 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
         withStore(async (store) => {
           const id = workflow()
           await store.append(id, [event(id), event(id), event(id)])
-          expect((await collect(store.read(id, { audience: "user" }))).map((e) => e.seq)).toEqual([1, 2, 3])
-          expect((await collect(store.read(id, { audience: "user", after: 1 }))).map((e) => e.seq)).toEqual([2, 3])
+          expect((await collect(store.read(id))).map((e) => e.seq)).toEqual([1, 2, 3])
+          expect((await collect(store.read(id, { after: 1 }))).map((e) => e.seq)).toEqual([2, 3])
         }))
 
       it("yields nothing for an unknown workflow", () =>
         withStore(async (store) => {
-          expect(await collect(store.read(workflow(), { audience: "user" }))).toEqual([])
+          expect(await collect(store.read(workflow()))).toEqual([])
         }))
 
-      it("projects for the audience and never returns the policy", () =>
+      it("returns events as appended, with their policy, for Route SDK to project", () =>
         withStore(async (store) => {
           const id = workflow()
-          await store.append(id, [event(id)])
-          const [asUser] = await collect(store.read(id, { audience: "user" }))
-          const [asAgent] = await collect(store.read(id, { audience: "agent" }))
+          const [appended] = await store.append(id, [event(id)])
+          const [read] = await collect(store.read(id))
 
-          expect(asUser?.data?.input).toEqual({ name: "Ada" })
-          expect(asAgent?.data?.input).toEqual({ name: { type: "string", length: 3 } })
-          expect(asUser).not.toHaveProperty("policy")
-          expect(asAgent).not.toHaveProperty("policy")
-          expect(JSON.stringify([asUser, asAgent])).not.toContain("1234")
+          expect(read).toEqual(appended)
+          expect(read?.data?.input).toEqual({ name: "Ada" })
+          expect(read?.redacted).toEqual(["pin"])
+          expect(read?.policy).toEqual({ input: { name: "summary" }, inputDefault: "status", output: "full" })
+          expect(JSON.stringify(read)).not.toContain("1234")
         }))
 
       it("keeps what was redacted from an output, and never the secret", () =>
@@ -196,7 +195,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
             data: { input: { label: "ci" }, output: { id: "tok_1", token: "tk-9f2c" } },
           })
           await store.append(id, [pending])
-          const [asUser] = await collect(store.read(id, { audience: "user" }))
+          const [asUser] = await collect(store.read(id))
           expect(asUser?.data?.output).toEqual({ id: "tok_1" })
           expect(asUser?.redactedOutput).toEqual(["token"])
           expect(JSON.stringify(asUser)).not.toContain("tk-9f2c")
@@ -221,7 +220,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           expect(latest).toMatchObject({ workflowId: id, seq: 2, state: { step: "two" } })
           expect(new Date(latest?.at ?? "").toISOString()).toBe(latest?.at)
 
-          const rest = await collect(store.read(id, { audience: "agent", after: latest?.seq ?? 0 }))
+          const rest = await collect(store.read(id, { after: latest?.seq ?? 0 }))
           expect(rest.map((e) => [e.seq, e.type])).toEqual([[3, "workflow.completed"]])
         }))
 
@@ -243,16 +242,16 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
     })
 
     describe("subscribe", () => {
-      it("delivers new events in order, projected, and stops on unsubscribe", () =>
+      it("delivers new events in order, as stored, and stops on unsubscribe", () =>
         withStore(async (store) => {
           const id = workflow()
-          const received: ProjectedEvent[] = []
-          const stop = store.subscribe(id, { audience: "agent" }, (e) => received.push(e))
+          const received: ExecutionEvent[] = []
+          const stop = store.subscribe(id, {}, (e) => received.push(e))
 
           await store.append(id, [event(id), event(id)])
           await vi.waitFor(() => expect(received.map((e) => e.seq)).toEqual([1, 2]))
-          expect(received[0]?.data?.input).toEqual({ name: { type: "string", length: 3 } })
-          expect(received[0]).not.toHaveProperty("policy")
+          expect(received[0]?.data?.input).toEqual({ name: "Ada" })
+          expect(received[0]?.policy.input).toEqual({ name: "summary" })
 
           stop()
           await store.append(id, [event(id)])
@@ -265,7 +264,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           const id = workflow()
           await store.append(id, [event(id), event(id), event(id)])
           const received: number[] = []
-          const stop = store.subscribe(id, { audience: "user", after: 1 }, (e) => received.push(e.seq))
+          const stop = store.subscribe(id, { after: 1 }, (e) => received.push(e.seq))
           await store.append(id, [event(id)])
 
           await vi.waitFor(() => expect(received).toEqual([2, 3, 4]))
@@ -276,8 +275,8 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
         withStore(async (store) => {
           const id = workflow()
           const other = workflow()
-          const received: ProjectedEvent[] = []
-          const stop = store.subscribe(id, { audience: "user" }, (e) => received.push(e))
+          const received: ExecutionEvent[] = []
+          const stop = store.subscribe(id, {}, (e) => received.push(e))
           await store.append(other, [event(other)])
           await store.append(id, [event(id)])
 
@@ -290,12 +289,45 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
         withStore(async (store) => {
           const id = workflow()
           const received: number[] = []
-          const stop = store.subscribe(id, { audience: "user" }, (e) => received.push(e.seq))
+          const stop = store.subscribe(id, {}, (e) => received.push(e.seq))
           await store.append(id, [event(id, { idempotencyKey: "k" })])
           await store.append(id, [event(id, { idempotencyKey: "k" }), event(id)])
 
           await vi.waitFor(() => expect(received).toEqual([1, 2]))
           stop()
+        }))
+    })
+
+    describe("exclusive (optional)", () => {
+      it("runs one holder at a time per workflow, and frees the lock when a run throws", () =>
+        withStore(async (store) => {
+          const lock = store.exclusive?.bind(store)
+          if (!lock) return
+          const id = workflow()
+          const log: string[] = []
+          const hold = (holder: string, ms: number, fail = false) =>
+            lock(id, async () => {
+              log.push(`${holder}:in`)
+              await new Promise((resolve) => setTimeout(resolve, ms))
+              log.push(`${holder}:out`)
+              if (fail) throw new Error(holder)
+              return holder
+            })
+          const results = await Promise.allSettled([hold("a", 40, true), hold("b", 5)])
+          expect(results.map((r) => r.status)).toEqual(["rejected", "fulfilled"])
+          // Whichever ran first, the other started only after it ended.
+          expect([log.slice(0, 2), log.slice(2)].every(([i, o]) => i?.split(":")[0] === o?.split(":")[0])).toBe(true)
+        }))
+
+      it("doesn't make other workflows wait", () =>
+        withStore(async (store) => {
+          if (!store.exclusive) return
+          let release: (() => void) | undefined
+          const blocked = store.exclusive(workflow(), () => new Promise<void>((resolve) => (release = resolve)))
+          await vi.waitFor(() => expect(release).toBeDefined())
+          await expect(store.exclusive(workflow(), async () => "free")).resolves.toBe("free")
+          release?.()
+          await blocked
         }))
     })
 
@@ -312,7 +344,7 @@ export function runStoreConformance(name: string, options: ConformanceOptions): 
           await store.append(b, [event(b), event(b)])
           await store.append(a, [event(a)])
           // Neither a subscription nor a checkpoint at 0 makes a workflow listed.
-          const stop = store.subscribe(empty, { audience: "system" }, () => {})
+          const stop = store.subscribe(empty, {}, () => {})
           await store.checkpoint(empty, { seq: 0, state: null })
           stop()
 

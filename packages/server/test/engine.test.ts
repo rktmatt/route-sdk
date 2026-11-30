@@ -1,4 +1,4 @@
-import { defineAction, defineWorkflow, RouteError, type ExecutionStore } from "@route-sdk/core"
+import { defineAction, defineWorkflow, RouteError, type ExecutionStore, readProjected } from "@route-sdk/core"
 import { createMemoryGrantStore, createMemoryStore } from "@route-sdk/store-memory"
 import { beforeEach, describe, expect, it } from "vitest"
 import { z } from "zod"
@@ -78,7 +78,7 @@ function setup(workflow = checkout, store: ExecutionStore = createMemoryStore())
   }
   const events = async (workflowId: string) => {
     const log = []
-    for await (const event of store.read(workflowId, { audience: "system" })) log.push(event)
+    for await (const event of readProjected(store, workflowId, { audience: "system" })) log.push(event)
     return log
   }
   return { act, events, store }
@@ -173,7 +173,7 @@ describe("a workflow an agent started under a grant", () => {
     expect(confirmed.status).toBe(200)
     expect(charges).toBe(0)
     const log = []
-    for await (const event of store.read(workflowId, { audience: "system" })) log.push(event)
+    for await (const event of readProjected(store, workflowId, { audience: "system" })) log.push(event)
     expect(log.at(-1)).toMatchObject({ type: "workflow.failed", data: { error: { code: "grant_revoked" } } })
   })
 })

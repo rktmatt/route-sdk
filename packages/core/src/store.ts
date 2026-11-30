@@ -1,8 +1,11 @@
 import type { Audience } from "./define.ts"
-import type { ExecutionEvent, PendingEvent, ProjectedEvent } from "./events.ts"
+import { project, type ExecutionEvent, type PendingEvent, type ProjectedEvent } from "./events.ts"
 
-/** Version of the `ExecutionStore` contract. A breaking change to the interface increments it. */
-export const STORE_CONTRACT = 1
+/**
+ * Version of the `ExecutionStore` contract. A breaking change to the interface increments it.
+ * 2: stores return raw events, and Route SDK projects them (review 7.1).
+ */
+export const STORE_CONTRACT = 2
 
 export interface Checkpoint {
   workflowId: string
@@ -13,9 +16,13 @@ export interface Checkpoint {
 }
 
 export interface ReadOptions {
-  audience: Audience
   /** Only events with a greater `seq`. */
   after?: number
+}
+
+/** Reading for one audience: what `readProjected` and `subscribeProjected` take. */
+export interface ProjectedReadOptions extends ReadOptions {
+  audience: Audience
 }
 
 /** One workflow, as `ExecutionStore.list` returns it. Holds no event data. */
@@ -66,19 +73,34 @@ export interface ExecutionStore {
    * in the workflow is not appended again: the existing event is returned in its place.
    */
   append(workflowId: string, events: PendingEvent[]): Promise<ExecutionEvent[]>
-  /** Events in `seq` order, projected for the audience. */
-  read(workflowId: string, options: ReadOptions): AsyncIterable<ProjectedEvent>
+  /**
+   * Events in `seq` order, as stored, with their policy. Never hand them to a reader: Route SDK projects them for
+   * each audience (`readProjected`), so an adapter can't leak by forgetting to.
+   */
+  read(workflowId: string, options?: ReadOptions): AsyncIterable<ExecutionEvent>
   checkpoint(workflowId: string, checkpoint: { seq: number; state: unknown }): Promise<void>
   /** The checkpoint with the highest `seq`. */
   latest(workflowId: string): Promise<Checkpoint | null>
   /**
-   * Each event appended from now on, projected. With `after`, first replays the stored events after it.
-   * Returns a function that stops delivery.
+   * Each event appended from now on, as stored. With `after`, first replays the stored events after it.
+   * `onError` hears a failure that ends delivery, such as a subscription that could not start: the caller can
+   * then stop waiting. Returns a function that stops delivery.
    */
-  subscribe(workflowId: string, options: ReadOptions, listener: (event: ProjectedEvent) => void): () => void
+  subscribe(
+    workflowId: string,
+    options: ReadOptions,
+    listener: (event: ExecutionEvent) => void,
+    onError?: (error: unknown) => void,
+  ): () => void
+  /**
+   * Optional. Runs `run` while holding the workflow's lock, across every server instance that shares the store, so
+   * two resumes never run the same step. The lock must end with its holder, even one that crashes. Without it,
+   * Route SDK locks within its own process only.
+   */
+  exclusive?<T>(workflowId: string, run: () => Promise<T>): Promise<T>
   /**
    * Optional. Workflows with at least one event, most recently updated first. For trusted tooling such as the
-   * inspector: it lists every person's workflows. Stores without it still implement contract 1.
+   * inspector: it lists every person's workflows.
    */
   list?(options?: ListOptions): Promise<WorkflowPage>
 }
@@ -86,8 +108,32 @@ export interface ExecutionStore {
 /** Throws unless `store` implements this version of the contract. */
 export function assertStoreContract(store: ExecutionStore): void {
   if (store.contract !== STORE_CONTRACT) {
+    const upgrade =
+      store.contract === 1
+        ? " Contract 2 returns raw events from read and subscribe, without projecting them: Route SDK projects them."
+        : ""
     throw new TypeError(
-      `This store implements ExecutionStore contract ${String(store.contract)}, but Route SDK needs ${String(STORE_CONTRACT)}.`,
+      `This store implements ExecutionStore contract ${String(store.contract)}, but Route SDK needs ${String(STORE_CONTRACT)}.${upgrade}`,
     )
   }
+}
+
+/** A workflow's events, projected for `audience`. The one place stored events become what a reader sees. */
+export async function* readProjected(
+  store: ExecutionStore,
+  workflowId: string,
+  { audience, ...options }: ProjectedReadOptions,
+): AsyncIterable<ProjectedEvent> {
+  for await (const event of store.read(workflowId, options)) yield project(event, audience)
+}
+
+/** `store.subscribe`, projected for `audience`. */
+export function subscribeProjected(
+  store: ExecutionStore,
+  workflowId: string,
+  { audience, ...options }: ProjectedReadOptions,
+  listener: (event: ProjectedEvent) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  return store.subscribe(workflowId, options, (event) => listener(project(event, audience)), onError)
 }

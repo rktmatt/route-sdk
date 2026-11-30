@@ -13,7 +13,7 @@ it("uses the given clock", async () => {
 it("forgets everything on clear, and keeps subscriptions", async () => {
   const store = createMemoryStore()
   const seen: number[] = []
-  store.subscribe("wf", { audience: "user" }, (event) => seen.push(event.seq))
+  store.subscribe("wf", {}, (event) => seen.push(event.seq))
   await store.append("wf", [draft("wf")])
   await store.checkpoint("wf", { seq: 1, state: {} })
 
@@ -28,10 +28,10 @@ it("keeps delivering to other subscribers when one throws", async () => {
   const store = createMemoryStore()
   const seen: number[] = []
   const error = vi.spyOn(console, "error").mockImplementation(() => {})
-  store.subscribe("wf", { audience: "user" }, () => {
+  store.subscribe("wf", {}, () => {
     throw new Error("listener failed")
   })
-  store.subscribe("wf", { audience: "user" }, (event) => seen.push(event.seq))
+  store.subscribe("wf", {}, (event) => seen.push(event.seq))
   await store.append("wf", [draft("wf")])
   expect(seen).toEqual([1])
   expect(error).toHaveBeenCalledOnce()

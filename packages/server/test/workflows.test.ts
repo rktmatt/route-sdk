@@ -5,6 +5,7 @@ import {
   RouteError,
   type ExecutionStore,
   type ProjectedEvent,
+  readProjected,
 } from "@route-sdk/core"
 import { createMemoryStore } from "@route-sdk/store-memory"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -137,7 +138,7 @@ afterEach(() => {
 
 async function history(store: ExecutionStore, workflowId: string, audience: "user" | "agent" | "system" = "user") {
   const log: ProjectedEvent[] = []
-  for await (const event of store.read(workflowId, { audience })) log.push(event)
+  for await (const event of readProjected(store, workflowId, { audience })) log.push(event)
   return log
 }
 
@@ -285,7 +286,28 @@ describe("defined workflows", () => {
     )
 
     // Every load started after a checkpoint, never from the first event.
-    expect(read.mock.calls.every(([, options]) => (options.after ?? 0) > 0)).toBe(true)
+    expect(read.mock.calls.every(([, options]) => (options?.after ?? 0) > 0)).toBe(true)
+  })
+
+  it("resumes under the store's lock when the store has one, so instances take turns", async () => {
+    const memory = createMemoryStore()
+    const held: string[] = []
+    const store: ExecutionStore = {
+      ...memory,
+      read: memory.read.bind(memory),
+      exclusive: async (workflowId, run) => {
+        held.push(workflowId)
+        return run()
+      },
+    }
+    const { act } = setup(store)
+    const { workflowId } = await act({ capability: "account.secure", input: { alerts: true } }, "agent")
+    await act(
+      { capability: "account.change-password", input: { current: "x", next: "a-much-longer-secret" }, workflowId },
+      "user",
+    )
+    expect(held).toContain(workflowId)
+    expect(passwordHandler).toHaveBeenCalledOnce()
   })
 
   it("exports the fold its checkpoints are made with", async () => {
@@ -429,6 +451,25 @@ describe("workflow event streams", () => {
       ["event", 2],
       ["ready", 2],
     ])
+  })
+
+  it("ends with an error when the store stops delivering, so the client reconnects", async () => {
+    const memory = createMemoryStore()
+    const store: ExecutionStore = {
+      ...memory,
+      read: memory.read.bind(memory),
+      subscribe: (_id, _options, _listener, onError) => {
+        setTimeout(() => onError?.(new Error("connection lost")), 0)
+        return () => {}
+      },
+    }
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { act, stream } = setup(store)
+    const { workflowId } = await act({ capability: "account.change-password" }, "agent")
+    const text = await (await stream(workflowId!, "user")).text()
+    expect(text).toContain("event: ready")
+    expect(text).toContain("store_unavailable")
+    expect(errors).toHaveBeenCalled()
   })
 
   it("rejects a malformed after", async () => {

@@ -344,7 +344,13 @@ describe("summarize", () => {
 
 describe("assertStoreContract", () => {
   it("rejects a store built for another contract", () => {
-    expect(() => assertStoreContract({ contract: 2 } as unknown as ExecutionStore)).toThrow(/contract 2/)
-    expect(() => assertStoreContract({ contract: 1 } as ExecutionStore)).not.toThrow()
+    expect(() => assertStoreContract({ contract: 3 } as unknown as ExecutionStore)).toThrow(/contract 3/)
+    expect(() => assertStoreContract({ contract: 2 } as ExecutionStore)).not.toThrow()
+  })
+
+  it("tells a contract 1 store what changed", () => {
+    expect(() => assertStoreContract({ contract: 1 } as unknown as ExecutionStore)).toThrow(
+      /Contract 2 returns raw events/,
+    )
   })
 })

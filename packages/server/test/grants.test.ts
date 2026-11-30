@@ -1,4 +1,4 @@
-import { defineAction, defineQuery, type ProjectedEvent } from "@route-sdk/core"
+import { defineAction, defineQuery, type ProjectedEvent, readProjected } from "@route-sdk/core"
 import { createMemoryGrantStore, createMemoryStore } from "@route-sdk/store-memory"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
@@ -129,7 +129,7 @@ describe("agent calls need a grant", () => {
     expect(response.status).toBe(200)
 
     const events: ProjectedEvent[] = []
-    for await (const event of store.read(response.headers.get(WORKFLOW_HEADER)!, { audience: "user" })) {
+    for await (const event of readProjected(store, response.headers.get(WORKFLOW_HEADER)!, { audience: "user" })) {
       events.push(event)
     }
     expect(events[0]?.actor).toEqual({ kind: "agent", id: grant.id, onBehalfOf: "u1" })

@@ -1,13 +1,11 @@
 import {
   listLimit,
-  project,
   STORE_CONTRACT,
   type Checkpoint,
   type ExecutionEvent,
   type ExecutionStore,
   type ListOptions,
   type PendingEvent,
-  type ProjectedEvent,
   type ReadOptions,
   type WorkflowPage,
 } from "@route-sdk/core"
@@ -16,7 +14,7 @@ interface Workflow {
   events: ExecutionEvent[]
   byKey: Map<string, ExecutionEvent>
   checkpoints: Checkpoint[]
-  listeners: Set<{ options: ReadOptions; listener: (event: ProjectedEvent) => void }>
+  listeners: Set<{ listener: (event: ExecutionEvent) => void }>
   /** Order of the last append across all workflows, for `list`. */
   touched: number
 }
@@ -51,12 +49,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
     return workflow
   }
 
-  const deliver = (
-    subscription: { options: ReadOptions; listener: (event: ProjectedEvent) => void },
-    event: ExecutionEvent,
-  ) => {
+  const deliver = (subscription: { listener: (event: ExecutionEvent) => void }, event: ExecutionEvent) => {
     try {
-      subscription.listener(project(structuredClone(event), subscription.options.audience))
+      subscription.listener(structuredClone(event))
     } catch (error) {
       console.error("Route SDK store-memory: a subscriber threw.", error)
     }
@@ -100,9 +95,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
       return result
     },
 
-    async *read(workflowId, { audience, after = 0 }) {
+    async *read(workflowId, { after = 0 }: ReadOptions = {}) {
       const events = workflows.get(workflowId)?.events ?? []
-      for (const stored of events.filter((e) => e.seq > after)) yield project(structuredClone(stored), audience)
+      for (const stored of events.filter((e) => e.seq > after)) yield structuredClone(stored)
     },
 
     async checkpoint(workflowId, { seq, state }) {
@@ -122,7 +117,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): MemoryStore
 
     subscribe(workflowId, read, listener) {
       const workflow = workflowOf(workflowId)
-      const subscription = { options: read, listener }
+      const subscription = { listener }
       if (read.after !== undefined) {
         const after = read.after
         for (const stored of workflow.events.filter((e) => e.seq > after)) deliver(subscription, stored)

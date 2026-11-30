@@ -1,6 +1,7 @@
 import {
   createWorkflowFold,
   isProduction,
+  readProjected,
   type Audience,
   type Checkpoint,
   type ExecutionStore,
@@ -74,8 +75,8 @@ async function collect(iterable: AsyncIterable<ProjectedEvent>): Promise<Project
  */
 export async function rebuild(store: ExecutionStore, workflowId: string, seq?: number): Promise<Rebuild> {
   const [system, agentView, checkpoint] = await Promise.all([
-    collect(store.read(workflowId, { audience: "system" })),
-    collect(store.read(workflowId, { audience: "agent" })),
+    collect(readProjected(store, workflowId, { audience: "system" })),
+    collect(readProjected(store, workflowId, { audience: "agent" })),
     store.latest(workflowId),
   ])
   const last = system.at(-1)?.seq ?? 0
@@ -200,7 +201,7 @@ export function createInspector(options: InspectorOptions): InspectorHandler {
       return failure(400, "bad_request", `audience must be one of ${AUDIENCES.join(", ")}.`)
     }
     const [events, checkpoint] = await Promise.all([
-      collect(store.read(workflowId, { audience })),
+      collect(readProjected(store, workflowId, { audience })),
       store.latest(workflowId),
     ])
     if (!events.length && !checkpoint) return unknown(workflowId)

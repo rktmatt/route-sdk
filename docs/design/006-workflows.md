@@ -64,6 +64,6 @@ With a store, every handoff is recorded, whether or not a workflow was defined:
 
 ## Limits
 
-- A workflow resumes one run at a time, through a lock in the handler's memory: a double submit runs the next step once. Across server instances, two resumes at the same moment can both run it. Idempotency keys keep the log consistent, but not the step's side effect. Moving the lock into the store is planned.
+- A workflow resumes one run at a time, through a lock in the handler's memory, and across server instances through the store's `exclusive` when it has one (`store-sql`: a Postgres advisory lock that ends with its connection, so a crashed holder frees it). A store without it locks within one instance only: two resumes on two instances can both run the next step (review 7.2).
 - `wf.handoff` sends no draft: the form opens empty. A server-side draft minus its secret fields can come later.
 - Resuming runs inside the request of the person who completed the handoff. If it takes long, that request takes long too. Background execution is out of scope for the POC.

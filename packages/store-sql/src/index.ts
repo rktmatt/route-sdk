@@ -1,14 +1,11 @@
 import {
   listLimit,
-  project,
   STORE_CONTRACT,
-  type Audience,
   type Checkpoint,
   type EventData,
   type ExecutionEvent,
   type ExecutionStore,
   type PendingEvent,
-  type ProjectedEvent,
   type ReadOptions,
   type WorkflowPage,
 } from "@route-sdk/core"
@@ -31,6 +28,11 @@ export interface PostgresStoreOptions {
 
 export interface PostgresStore extends ExecutionStore {
   list: NonNullable<ExecutionStore["list"]>
+  /**
+   * Holds a Postgres advisory lock on a reserved connection while `run` runs, so two server instances never resume
+   * one workflow at once. A holder that crashes drops its connection, and Postgres frees the lock.
+   */
+  exclusive: NonNullable<ExecutionStore["exclusive"]>
   /** Stop listening for notifications and drop every subscription. Doesn't end `sql`: the app owns it. */
   close(): Promise<void>
 }
@@ -68,10 +70,9 @@ function fromRow(row: EventRow): ExecutionEvent {
 }
 
 interface Subscription {
-  audience: Audience
   /** The last seq delivered, or undefined until the subscription knows where to start. */
   cursor: number | undefined
-  listener: (event: ProjectedEvent) => void
+  listener: (event: ExecutionEvent) => void
 }
 
 interface Followed {
@@ -111,7 +112,7 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
 
   const deliver = (subscription: Subscription, event: ExecutionEvent) => {
     try {
-      subscription.listener(project(structuredClone(event), subscription.audience))
+      subscription.listener(structuredClone(event))
     } catch (error) {
       console.error("Route SDK store-sql: a subscriber threw.", error)
     }
@@ -145,14 +146,21 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
   }
 
   const listen = () => {
-    listening ??= sql.listen(
-      tables.channel,
-      (payload) => fetchFor(payload),
-      // Runs on every (re)connect: catch up on what was appended while the connection was down.
-      () => {
-        for (const workflowId of followed.keys()) fetchFor(workflowId)
-      },
-    )
+    if (!listening) {
+      const request = sql.listen(
+        tables.channel,
+        (payload) => fetchFor(payload),
+        // Runs on every (re)connect: catch up on what was appended while the connection was down.
+        () => {
+          for (const workflowId of followed.keys()) fetchFor(workflowId)
+        },
+      )
+      listening = request
+      // A failed start isn't kept: the next subscription tries again.
+      request.catch(() => {
+        if (listening === request) listening = undefined
+      })
+    }
     return listening
   }
 
@@ -219,11 +227,11 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
       })
     },
 
-    async *read(workflowId, { audience, after = 0 }) {
+    async *read(workflowId, { after = 0 }: ReadOptions = {}) {
       await ready()
       const rows = await sql<EventRow[]>`
         select * from ${sql(tables.events)} where workflow_id = ${workflowId} and seq > ${after} order by seq`
-      for (const row of rows) yield project(fromRow(row), audience)
+      for (const row of rows) yield fromRow(row)
     },
 
     async checkpoint(workflowId, { seq, state }) {
@@ -285,8 +293,8 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
       }
     },
 
-    subscribe(workflowId, read: ReadOptions, listener) {
-      const subscription: Subscription = { audience: read.audience, cursor: undefined, listener }
+    subscribe(workflowId, read: ReadOptions, listener, onError) {
+      const subscription: Subscription = { cursor: undefined, listener }
       let entry = followed.get(workflowId)
       if (!entry) {
         entry = { subscriptions: new Set(), pump: Promise.resolve(), queued: false }
@@ -306,7 +314,11 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
         }
         fetchFor(workflowId)
       })().catch((error: unknown) => {
-        if (!closed) console.error(`Route SDK store-sql: could not subscribe to "${workflowId}".`, error)
+        if (closed) return
+        // Nothing will be delivered: drop the subscription and tell the caller, so it stops waiting (review 7.7).
+        followed.get(workflowId)?.subscriptions.delete(subscription)
+        if (onError) onError(error)
+        else console.error(`Route SDK store-sql: could not subscribe to "${workflowId}".`, error)
       })
       let pending = starting.get(workflowId)
       if (!pending) starting.set(workflowId, (pending = new Set()))
@@ -320,6 +332,23 @@ export function createPostgresStore(sql: Sql, options: PostgresStoreOptions = {}
         const current = followed.get(workflowId)
         current?.subscriptions.delete(subscription)
         if (current && !current.subscriptions.size) followed.delete(workflowId)
+      }
+    },
+
+    async exclusive(workflowId, run) {
+      await ready()
+      // A session lock on a connection of its own: it ends with the connection, so a crashed holder frees it.
+      const key = `${prefix}${workflowId}`
+      const connection = await sql.reserve()
+      try {
+        await connection`select pg_advisory_lock(hashtext(${key}))`
+        try {
+          return await run()
+        } finally {
+          await connection`select pg_advisory_unlock(hashtext(${key}))`.catch(() => {})
+        }
+      } finally {
+        connection.release()
       }
     },
 

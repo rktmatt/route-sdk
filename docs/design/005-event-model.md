@@ -1,6 +1,6 @@
 # 005 — Event model and `ExecutionStore`
 
-Status: accepted · Date: 2026-11-25 · Updated: 2026-11-30 (shapes match core) · Plan: [003 Step 4](./003-remaining-work-plan.md#step-4--event-model-and-executionstore-interface)
+Status: accepted · Date: 2026-11-25 · Updated: 2026-11-30 (shapes match core; contract 2, review 7.1, 7.2, 7.7) · Plan: [003 Step 4](./003-remaining-work-plan.md#step-4--event-model-and-executionstore-interface)
 
 ## Decision gate: what UI SDK already covers
 
@@ -52,7 +52,7 @@ interface ExecutionEvent {
 - **Redaction is in core, and the type system enforces it.** `createEvent(capability, draft)` is the only way to build a `PendingEvent`, the branded type that `ExecutionStore.append` accepts. It drops `secret: true` input fields and records their names in `redacted`. It also takes a snapshot of the visibility policy. A store can't receive an event that skipped this step, unless someone forces it with a cast.
 - **A value that looks like a credential warns, outside production.** Before storing, `createEvent` looks through the input and output it keeps, skipping fields marked `secret: false`, which someone reviewed. A string shaped like a known kind of key or token logs a warning, once per capability and path, naming the fix (`secret: true`, or `outputPolicy.secret`). It never prints the value, and it stores the event anyway.
 - **The policy travels with the event.** A projection needs the policy that applied when the event was written. If stores had to look capabilities up, they would need the capability registry, and a later policy change would rewrite old history. A snapshot avoids both.
-- **Projections are core functions**: `project(event, audience)`. Stores must call it in `read` and `subscribe`. The conformance suite (Step 5) checks that they do.
+- **Projections are core functions**: `project(event, audience)`. Since contract 2, stores return raw events and Route SDK projects them, through `readProjected` and `subscribeProjected`: an adapter that forgot to project would leak (review 7.1). Contract 1 made each store call `project` itself.
   - `user` and `system` see everything stored. Secrets were never stored.
   - `agent` sees, per input field, the field's `visibility.agent`, defaulting to `"status"`. For output, it sees the capability's `outputPolicy.visibility.agent`, defaulting to `"status"` for a `user`-owned or `confirm` action and `"full"` otherwise. `outputPolicy.secret` is removed before persistence and recorded in `redactedOutput`. Errors and reasons are always visible: they are what the caller was already told.
   - `"status"` removes the value, `"full"` keeps it, and `"summary"` replaces it with its type and size, never its content:
@@ -66,14 +66,16 @@ interface ExecutionEvent {
 
 ```ts
 interface ExecutionStore {
-  readonly contract: 1
+  readonly contract: 2
   /** Only on stores that never hold real people's history, such as store-memory. @route-sdk/test simulates a person only over one. */
   readonly simulation?: boolean
   append(workflowId: string, events: PendingEvent[]): Promise<ExecutionEvent[]>
-  read(workflowId: string, options: { audience: Audience; after?: number }): AsyncIterable<ProjectedEvent>
+  read(workflowId: string, options?: { after?: number }): AsyncIterable<ExecutionEvent>   // raw: Route SDK projects
   checkpoint(workflowId: string, checkpoint: { seq: number; state: unknown }): Promise<void>
   latest(workflowId: string): Promise<Checkpoint | null>
-  subscribe(workflowId: string, options: { audience: Audience; after?: number }, listener: (event: ProjectedEvent) => void): () => void
+  subscribe(workflowId: string, options: { after?: number }, listener: (event: ExecutionEvent) => void, onError?: (error: unknown) => void): () => void
+  /** Optional: a lock every server instance shares, that ends with its holder (review 7.2). */
+  exclusive?<T>(workflowId: string, run: () => Promise<T>): Promise<T>
   /** Optional, for trusted tooling such as the inspector (009): workflows, most recently updated first. */
   list?(options?: ListOptions): Promise<WorkflowPage>
 }
@@ -83,10 +85,10 @@ Rules every adapter follows, which Step 5's suite tests:
 
 - `append` is atomic per call. It assigns `id`, `at` and the next `seq` values, in order, with no gaps. It returns the stored events.
 - An event whose `idempotencyKey` already exists in that workflow is not appended again. `append` returns the existing event in its place.
-- `read` yields events in `seq` order, after `after` when that is given, with `project(event, audience)` applied.
-- `subscribe` delivers each event appended after the call, projected, in order. With `after`, it first replays the stored events after that `seq`, so a client that resumes misses nothing. The returned function stops delivery.
+- `read` yields events in `seq` order, after `after` when that is given, as stored.
+- `subscribe` delivers each event appended after the call, as stored, in order. When delivery stops for good, it calls `onError`. With `after`, it first replays the stored events after that `seq`, so a client that resumes misses nothing. The returned function stops delivery.
 - `checkpoint` stores `state` as of `seq`. `latest` returns the checkpoint with the highest `seq`. Resuming means taking `latest`, then reading `after: checkpoint.seq`.
-- `simulation` and `list` are optional, so adding them kept contract 1.
+- `simulation`, `list` and `exclusive` are optional.
 - `contract` is the version of this interface. Any breaking change increments it, and core checks the number when a store is passed in.
 
 001 §7 sketched `append(events)`. It became `append(workflowId, events)`, so that a batch can't span two workflows and stays atomic.

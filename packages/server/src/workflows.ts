@@ -2,6 +2,7 @@ import {
   createEvent,
   hasSecretOutput,
   isWorkflow,
+  readProjected,
   RouteError,
   WorkflowStepError,
   type ActorKind,
@@ -211,7 +212,7 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
       const checkpoint = await store.latest(workflowId)
       let state = (checkpoint?.state as EngineState | undefined) ?? emptyState()
       let seq = checkpoint?.seq ?? 0
-      for await (const event of store.read(workflowId, { audience: "system", after: seq })) {
+      for await (const event of readProjected(store, workflowId, { audience: "system", after: seq })) {
         state = fold(state, event, event.seq === 1)
         seq = event.seq
       }
@@ -507,12 +508,14 @@ export function createWorkflowEngine<Context>(deps: EngineDeps<Context>): Workfl
     }
   }
 
-  // One run at a time per workflow, in this process: two resumes at once would both run the next step.
-  // Across instances, the store must make the claim (review log 4.11, Session 7).
+  // One run at a time per workflow: two resumes at once would both run the next step. In this process through
+  // `running`; across instances through the store's lock, when it has one (review 4.11, 7.2).
   const running = new Map<string, Promise<unknown>>()
   function exclusive<T>(workflowId: string, run: () => Promise<T>): Promise<T> {
     const previous = running.get(workflowId) ?? Promise.resolve()
-    const current = previous.then(run, run)
+    const lock = store.exclusive?.bind(store)
+    const locked = lock ? () => lock(workflowId, run) : run
+    const current = previous.then(locked, locked)
     const settled = current.then(
       () => undefined,
       () => undefined,

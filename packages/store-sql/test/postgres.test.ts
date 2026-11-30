@@ -36,13 +36,52 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
   runGrantStoreConformance("store-sql", { create: () => createPostgresGrantStore(sql) })
 
   describe("store-sql", () => {
+    it("holds a workflow's lock across instances, and frees it when the holder's connection drops", async () => {
+      const id = workflow()
+      const other = postgres(url ?? "", { onnotice: () => {}, max: 2 })
+      const a = createPostgresStore(sql)
+      const b = createPostgresStore(other)
+      const log: string[] = []
+      let release: (() => void) | undefined
+      const first = a.exclusive(id, async () => {
+        log.push("a:in")
+        await new Promise<void>((resolve) => (release = resolve))
+        log.push("a:out")
+      })
+      await vi.waitFor(() => expect(release).toBeDefined())
+      const second = b.exclusive(id, async () => void log.push("b:in"))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(log).toEqual(["a:in"])
+      release?.()
+      await Promise.all([first, second])
+      expect(log).toEqual(["a:in", "a:out", "b:in"])
+
+      // A holder whose process dies: its connection ends, and the lock with it.
+      let hang: (() => void) | undefined
+      void b.exclusive(id, () => new Promise<void>((resolve) => (hang = resolve))).catch(() => {})
+      await vi.waitFor(() => expect(hang).toBeDefined())
+      await other.end({ timeout: 0 })
+      await expect(a.exclusive(id, async () => "free")).resolves.toBe("free")
+      hang?.()
+    })
+
+    it("tells a subscriber when its subscription can't start", async () => {
+      const broken = postgres("postgres://nobody@127.0.0.1:1/none", { connect_timeout: 1, onnotice: () => {} })
+      const store = createPostgresStore(broken, { migrate: false })
+      const onError = vi.fn()
+      store.subscribe(workflow(), {}, () => {}, onError)
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce(), { timeout: 5000 })
+      await store.close()
+      await broken.end({ timeout: 0 })
+    })
+
     it("keeps seq gapless when instances append at the same time", async () => {
       const id = workflow()
       const a = createPostgresStore(sql)
       const b = createPostgresStore(sql)
       await Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? a : b).append(id, [draft(id), draft(id)])))
       const seqs: number[] = []
-      for await (const event of a.read(id, { audience: "agent" })) seqs.push(event.seq)
+      for await (const event of a.read(id)) seqs.push(event.seq)
       expect(seqs).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
     })
 
@@ -52,7 +91,7 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
       const other = postgres(url ?? "", { onnotice: () => {}, max: 2 })
       const reader = createPostgresStore(other)
       const seen: number[] = []
-      const stop = reader.subscribe(id, { audience: "user", after: 0 }, (event) => seen.push(event.seq))
+      const stop = reader.subscribe(id, { after: 0 }, (event) => seen.push(event.seq))
       await writer.append(id, [draft(id)])
       await vi.waitFor(() => expect(seen).toEqual([1]))
       await writer.append(id, [draft(id), draft(id)])
