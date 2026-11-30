@@ -421,7 +421,13 @@ describe("actor of a call without a source", () => {
 
 describe("events", () => {
   it("tells the agent a user's action completed, without its input", async () => {
-    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: { sessionsRevoked: 2 } }) })
+    const fetch = fakeFetch({
+      "/.well-known/agent-capabilities.json": () => ({
+        manifest: "route-sdk/2",
+        capabilities: [{ id: "account.change-password", kind: "action", owner: "shared", output: { agent: "full" } }],
+      }),
+      "/_route/act": () => ({ status: "ok", output: { sessionsRevoked: 2 } }),
+    })
     const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
     const events: RouteEvent[] = []
     runtime.agent.onEvent((e) => events.push(e))
@@ -437,6 +443,67 @@ describe("events", () => {
       },
     ])
     expect(JSON.stringify(events)).not.toContain("secret-value")
+  })
+})
+
+describe("events of the person's calls", () => {
+  const withManifest = (output: object, owner = "user") =>
+    fakeFetch({
+      "/.well-known/agent-capabilities.json": () => ({
+        manifest: "route-sdk/2",
+        capabilities: [{ id: "keys.create", kind: "action", owner, output }],
+      }),
+      "/_route/act": () => ({ status: "ok", output: { key: "sk_live_abc", id: "k1" } }),
+    })
+  const completed = async (fetch: ReturnType<typeof fakeFetch>, capability = "keys.create") => {
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const events: RouteEvent[] = []
+    runtime.agent.onEvent((event) => events.push(event))
+    await runtime.call("action", capability, {}, { actor: "user" })
+    return events.find((event) => event.type === "action.completed")
+  }
+
+  it("carry only what the agent could read in history", async () => {
+    expect(await completed(withManifest({ agent: "status" }))).toMatchObject({ output: undefined })
+    expect(await completed(withManifest({ agent: "full", secret: ["key"] }))).toMatchObject({ output: { id: "k1" } })
+    expect(await completed(withManifest({ agent: "summary", secret: ["key"] }))).toMatchObject({
+      output: { type: "object", keys: ["id"] },
+    })
+    expect(await completed(withManifest({ agent: "full", secret: true }))).toMatchObject({ output: undefined })
+  })
+
+  it("carry no output for a capability the manifest doesn't list", async () => {
+    expect(await completed(withManifest({ agent: "full" }), "keys.hidden")).toMatchObject({ output: undefined })
+  })
+
+  it("survive a listener that throws", async () => {
+    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: {} }) })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    runtime.agent.onEvent(() => {
+      throw new Error("agent code")
+    })
+    await expect(runtime.call("action", "cart.add", {}, { actor: "user" })).resolves.toEqual({
+      status: "ok",
+      output: {},
+    })
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+  })
+
+  it("stop taking tickets up front once the server says grants are off", async () => {
+    const routes = withManifest({ agent: "status" })
+    // The server's answer with grants off.
+    const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url) === "/_route/tickets"
+        ? Response.json({ status: "error", error: { code: "not_found", message: "Grants are off." } }, { status: 404 })
+        : routes(url, init),
+    )
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+    await runtime.call("action", "keys.create", {}, { actor: "user" })
+    await runtime.call("action", "keys.create", {}, { actor: "user" })
+    const tickets = fetch.mock.calls.filter(([url]) => String(url) === "/_route/tickets")
+    expect(tickets).toHaveLength(1)
   })
 })
 

@@ -146,11 +146,15 @@ describe("an agent without a grant", () => {
 })
 
 describe("the person's own calls", () => {
-  it("take a ticket for a user-owned action, with no app code", async () => {
+  it("take a ticket up front for a user-owned action, with no app code", async () => {
     const { runtime, fetch } = setup()
     const result = await runtime.call("action", "account.change-password", { next: "x" }, { actor: "user" })
     expect(result).toEqual({ status: "ok", output: { done: true } })
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["/_route/act", "/_route/tickets", "/_route/act"])
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      "/.well-known/agent-capabilities.json",
+      "/_route/tickets",
+      "/_route/act",
+    ])
   })
 
   it("list and revoke grants", async () => {

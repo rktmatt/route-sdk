@@ -5,6 +5,7 @@ import {
   GRANT_HEADER,
   MANIFEST_PATH,
   scopeMatches,
+  summarize,
   TICKET_HEADER,
   type ActorKind,
   type ActResponse,
@@ -111,7 +112,11 @@ export type RouteEvent =
   | { type: "handoff.opened"; capability: string; surface: string }
   /** The person finished a handoff, in this tab or any other, on any device. */
   | { type: "handoff.completed"; capability: string; workflowId: string }
-  /** With `workflowId`, it came from the workflow's stream, with the agent's view of the output. */
+  /**
+   * `output` is what the agent may see of it, as in stored history: for the person's calls, none, a summary, or the
+   * output without its secret keys, by the manifest's `output` policy. With `workflowId`, it came from the
+   * workflow's stream.
+   */
   | { type: "action.completed"; capability: string; actor: ActorKind; output: unknown; workflowId?: string }
   | { type: "action.failed"; capability: string; actor: ActorKind; code: string; workflowId?: string }
   /** The person approved a delegation grant. */
@@ -284,8 +289,49 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     return grant ? { [GRANT_HEADER]: grant.token } : {}
   }
 
+  // Listeners are often the agent's code: one that throws must not fail the person's call.
   const emit = (event: RouteEvent): void => {
-    for (const listener of listeners) listener(event)
+    for (const listener of listeners) {
+      try {
+        listener(event)
+      } catch (error) {
+        console.error("Route SDK: an event listener threw.", error)
+      }
+    }
+  }
+
+  /** The manifest entry of a capability, or undefined when it isn't listed or the manifest can't load. */
+  async function entryOf(capability: string): Promise<Manifest["capabilities"][number] | undefined> {
+    try {
+      return (await manifest()).capabilities.find((c) => c.id === capability)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * What the agent may see of the output of a person's call: what it could read in history. Fails closed: an
+   * unlisted capability, or no manifest, shows nothing.
+   */
+  async function agentOutput(capability: string, output: unknown): Promise<unknown> {
+    const policy = (await entryOf(capability))?.output
+    if (!policy || policy.agent === "status" || policy.secret === true) return undefined
+    let kept = output
+    if (Array.isArray(policy.secret) && policy.secret.length) {
+      if (typeof output !== "object" || output === null || Array.isArray(output)) return undefined
+      const secret = policy.secret
+      kept = Object.fromEntries(Object.entries(output).filter(([key]) => !secret.includes(key)))
+    }
+    return policy.agent === "summary" ? summarize(kept) : kept
+  }
+
+  // Off once the server answers that it has no grants, and so no tickets.
+  let ticketsOff = false
+  /** Whether the manifest says a person's call to this action needs a ticket, so it's taken up front. */
+  async function expectsTicket(capability: string): Promise<boolean> {
+    if (ticketsOff) return false
+    const entry = await entryOf(capability)
+    return entry?.kind === "action" && (entry.owner === "user" || entry.confirm === true)
   }
 
   async function readJson<T>(response: Response): Promise<T | undefined> {
@@ -305,7 +351,9 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
         headers: { "content-type": "application/json", [ACTOR_HEADER]: "user" },
         body: JSON.stringify({ capability }),
       })
-      return (await readJson<{ ticket?: string }>(response))?.ticket
+      const body = await readJson<{ ticket?: string; error?: { code?: string } }>(response)
+      if (response.status === 404 && body?.error?.code === "not_found") ticketsOff = true
+      return body?.ticket
     } catch {
       return undefined
     }
@@ -452,9 +500,11 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
       }
     }
 
-    let body = await send(actor === "agent" ? agentHeaders() : {})
+    // A person's call an agent couldn't make needs a ticket: taken up front when the manifest says so, else on the
+    // server's `ticket_required` (a shared action whose permission refuses agents), once.
+    const early = actor === "user" && (await expectsTicket(capability)) ? await takeTicket(capability) : undefined
+    let body = await send(actor === "agent" ? agentHeaders() : early ? { [TICKET_HEADER]: early } : {})
     if (actor === "user" && errorCode(body) === "ticket_required") {
-      // A person's call an agent couldn't make: app code takes a ticket for it, once.
       const ticket = await takeTicket(capability)
       if (ticket) body = await send({ [TICKET_HEADER]: ticket })
     } else if (actor === "agent" && GRANT_CODES.has(errorCode(body) ?? "")) {
@@ -465,7 +515,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     const streamed = workflowId !== undefined && connected.has(workflowId)
     if (kind === "action") {
       if (body.status === "ok") {
-        if (!streamed) emit({ type: "action.completed", capability, actor, output: body.output })
+        if (!streamed) {
+          const output = actor === "user" ? await agentOutput(capability, body.output) : body.output
+          emit({ type: "action.completed", capability, actor, output })
+        }
       } else if (body.status === "error") {
         if (!streamed) emit({ type: "action.failed", capability, actor, code: body.error.code })
       } else {

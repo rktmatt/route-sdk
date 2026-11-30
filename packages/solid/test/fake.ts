@@ -46,8 +46,11 @@ export function fakeUi(): UiAgent {
   } as unknown as UiAgent
 }
 
+/** The actor of the nth call to the server, not counting manifest reads. */
 export const actorOf = (fetch: FakeFetch, call: number): string | null =>
-  new Headers(fetch.mock.calls[call]![1]!.headers).get("route-actor")
+  new Headers(
+    fetch.mock.calls.filter(([url]) => !String(url).endsWith("agent-capabilities.json"))[call]![1]!.headers,
+  ).get("route-actor")
 
 /** A live query's server stream the test writes to, answering every `/_route/live/` request. */
 export function liveServer(): {
