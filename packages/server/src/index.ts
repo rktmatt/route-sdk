@@ -20,6 +20,7 @@ import {
   type Issue,
   type Manifest,
   type Principal,
+  type ProjectedEvent,
   type StandardSchemaV1,
   scopeMatches,
 } from "@route-sdk/core"
@@ -95,6 +96,15 @@ const json = (body: unknown, status = 200, headers?: HeadersInit): Response => {
 }
 
 const isRefusal = (value: unknown): value is Refusal => Array.isArray(value)
+
+const internalError: ActResponse = {
+  status: "error",
+  error: { code: "internal_error", message: "Could not check access." },
+}
+const grantRevoked: ActResponse = {
+  status: "error",
+  error: { code: "grant_invalid", message: "This grant is unknown, expired or revoked." },
+}
 
 const fail = (status: number, code: string, message: string, extra?: object): Response =>
   json({ status: "error", error: { code, message, ...extra } } satisfies ActResponse, status)
@@ -430,6 +440,24 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     const refused = await ownWorkflow(id, principal)
     if (refused) return refused
 
+    /**
+     * Whether the caller may still read the workflow, checked before each new event: the session may have ended,
+     * or the agent's grant expired or been revoked, since the stream opened. Events are rare, so this is cheap.
+     */
+    const stillReads = async (): Promise<ActResponse | undefined> => {
+      const { principal: current } = await resolveContext(request)
+      let next: Principal = { ...current, actor: audience }
+      if (gate && audience === "agent") {
+        const admitted = await guarded(() => gate.admitAgent(request, next))
+        if (isRefusal(admitted)) return admitted[1]
+        next = admitted.principal
+      }
+      return next.userId === principal.userId
+        ? undefined
+        : { status: "error", error: { code: "unknown_workflow", message: "No such workflow." } }
+    }
+    const grantId = principal.grant?.id
+
     return sseStream(
       async (sink) => {
         // Past events first, then `ready`, then live from the last one read: subscribe replays anything appended
@@ -441,7 +469,37 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           seq = event.seq
         }
         sink.send("ready", { seq })
-        return store.subscribe(id, { audience, after: seq }, (event) => sink.send("event", event))
+
+        const end = (response: ActResponse) => {
+          sink.send("error", response)
+          sink.close()
+        }
+        // One at a time, so events keep their order while each waits for its check.
+        let queue = Promise.resolve()
+        const forward = (event: ProjectedEvent) => {
+          queue = queue.then(async () => {
+            if (sink.signal.aborted) return
+            const lost = await stillReads().catch((error: unknown) => {
+              console.error("Route SDK: could not check a workflow stream's access.", error)
+              return internalError
+            })
+            if (lost) end(lost)
+            else sink.send("event", event)
+          })
+        }
+        const stopEvents = store.subscribe(id, { audience, after: seq }, forward)
+        // A revoke through this server ends the stream at once, without waiting for the next event.
+        const stopRevokes = grantId
+          ? events.subscribe((event) => {
+              if (event.type === "grant.revoked" && event.grantId === grantId) {
+                queue = queue.then(() => end(grantRevoked))
+              }
+            })
+          : () => {}
+        return () => {
+          stopEvents()
+          stopRevokes()
+        }
       },
       { ...(options.liveHeartbeatMs ? { heartbeatMs: options.liveHeartbeatMs } : {}), signal: request.signal },
     )
@@ -470,6 +528,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
 
     // The subscriber's user, as of the last run: an id in `invalidatedBy` re-runs only for that user's actions.
     let subscriber: string | undefined
+    // The grant the last run held, if any: its revoke ends the stream at once.
+    let heldGrant: string | undefined
     // Resolved again on every run: the request's session may have ended since the stream opened.
     const evaluateNow = async (): Promise<[number, ActResponse]> => {
       const { principal: base, ctx } = await resolveContext(request)
@@ -477,6 +537,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       // Checked on every run: the grant may have expired or been revoked since the stream opened.
       const admitted = await admitCaller(request, { ...base, actor }, capability)
       if (isRefusal(admitted)) return admitted
+      heldGrant = admitted.principal.grant?.id
       return evaluate(capability, admitted.principal, ctx, input)
     }
 
@@ -528,7 +589,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           }
         }
         return events.subscribe((event) => {
-          if (event.type !== "action.completed") return
+          if (event.type === "grant.revoked") {
+            if (event.grantId !== heldGrant) return
+            sink.send("error", grantRevoked)
+            return sink.close()
+          }
           if (everyone.has(event.capability) || (sameUser.has(event.capability) && event.userId === subscriber)) {
             void rerun()
           }
@@ -759,7 +824,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
       }
     }
 
-    const result = await guarded((): Promise<[number, unknown]> =>
+    const result: [number, unknown] = await guarded((): Promise<[number, unknown]> =>
       id !== undefined
         ? gate.revoke(principal, id)
         : route === "/tickets"
@@ -768,6 +833,9 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
             ? gate.list(principal)
             : gate.mint(request, principal, body),
     )
+    if (id !== undefined && result[0] === 200 && principal.userId) {
+      events.publish({ type: "grant.revoked", grantId: id, userId: principal.userId })
+    }
     return json(result[1], result[0])
   }
 

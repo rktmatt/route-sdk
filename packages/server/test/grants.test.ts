@@ -41,6 +41,7 @@ const profile = defineQuery({
   input: z.object({}),
   owner: "shared",
   permission: () => true,
+  live: true,
   handler: (_input, { principal }) => ({ grant: principal.grant?.id ?? null }),
 })
 
@@ -433,5 +434,85 @@ describe("revoking as an agent", () => {
     signOut()
     expect((await request(`/grants/${grant.id}`, { method: "DELETE", ...asAgent(token) })).status).toBe(200)
     expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
+  })
+})
+
+describe("an agent's workflow stream", () => {
+  it("ends when the grant is revoked, before sending anything new", async () => {
+    const { request, approve, asAgent, act, ticket } = setup()
+    const { token, grant } = await approve(["*"])
+    const started = await act("account.change-password", { current: "a", next: "b" }, asAgent(token))
+    expect(started.status).toBe(202)
+    const id = started.headers.get(WORKFLOW_HEADER)!
+
+    const stream = await request(`/workflows/${id}/events`, asAgent(token))
+    const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let text = ""
+    while (!text.includes("event: ready")) text += (await reader.read()).value ?? ""
+
+    await request(`/grants/${grant.id}`, { method: "DELETE" })
+    const done = await act(
+      "account.change-password",
+      { current: "a", next: "b" },
+      { actor: "user", headers: { "route-ticket": await ticket("account.change-password") } },
+    )
+    expect(done.status).toBe(200)
+
+    let rest = ""
+    let ended: "closed" | "timeout" | undefined
+    while (!ended) {
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 200)),
+      ])
+      if (chunk === "timeout") ended = "timeout"
+      else if (chunk.done) ended = "closed"
+      else rest += chunk.value
+    }
+    expect(ended).toBe("closed")
+    expect(rest).not.toContain("handoff.completed")
+    expect(rest).toContain("grant_invalid")
+  })
+
+  it("ends at once when the grant is revoked through the server, with no new event", async () => {
+    const { request, approve, asAgent, act } = setup()
+    const { token, grant } = await approve(["*"])
+    const id = (await act("account.change-password", { next: "b" }, asAgent(token))).headers.get(WORKFLOW_HEADER)!
+    const stream = await request(`/workflows/${id}/events`, asAgent(token))
+    await request(`/grants/${grant.id}`, { method: "DELETE" })
+    const text = await stream.text()
+    expect(text).toContain("event: ready")
+    expect(text).toContain("event: error")
+    expect(text).toContain("grant_invalid")
+  })
+
+  it("ends at the next event once the person's session is gone", async () => {
+    const { request, approve, asAgent, act, ticket, session } = setup()
+    const { token } = await approve(["*"])
+    const id = (await act("account.change-password", { next: "b" }, asAgent(token))).headers.get(WORKFLOW_HEADER)!
+    const stream = await request(`/workflows/${id}/events`, asAgent(token))
+    session.sessionId = "s2" // signed out and in again: the session-bound grant no longer applies
+    const done = await request("/act", {
+      headers: { "route-ticket": await ticket("account.change-password") },
+      body: { capability: "account.change-password", input: { next: "b" }, workflowId: id },
+    })
+    expect(done.status).toBe(200)
+    const text = await stream.text()
+    expect(text).toContain("event: ready")
+    expect(text).not.toContain("handoff.completed")
+    expect(text).toContain("grant_invalid")
+  })
+})
+
+describe("a live query under a grant", () => {
+  it("ends at once when the grant is revoked", async () => {
+    const { request, approve, asAgent } = setup()
+    const { token, grant } = await approve(["*"])
+    const stream = await request("/live/account.profile", { ...asAgent(token), method: "POST", body: { input: {} } })
+    expect(stream.status).toBe(200)
+    await request(`/grants/${grant.id}`, { method: "DELETE" })
+    const text = await stream.text()
+    expect(text).toContain("event: result")
+    expect(text).toContain("grant_invalid")
   })
 })

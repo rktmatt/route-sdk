@@ -1,5 +1,8 @@
 /** What the server tells its subscribers. Never carries input. */
-export type ServerEvent = { type: "action.completed"; capability: string; userId?: string }
+export type ServerEvent =
+  | { type: "action.completed"; capability: string; userId?: string }
+  /** The person revoked a grant: streams held under it end at once. */
+  | { type: "grant.revoked"; grantId: string; userId: string }
 
 /**
  * Carries server events to live subscribers. The default works within one process. With several instances,
