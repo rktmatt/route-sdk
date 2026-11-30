@@ -88,6 +88,12 @@ export interface RouteHandlerOptions<Context = unknown> {
 export type RouteHandler = ((request: Request) => Promise<Response | undefined>) & {
   /** Whether this handler owns `pathname`; lets hosts skip building a `Request` otherwise. */
   matches(pathname: string): boolean
+  /**
+   * Revoke every active grant of the user, in every session and binding, such as after a password change or a
+   * suspected takeover. Live queries and workflow streams under them end at once. Returns the revoked ids. Throws
+   * when the handler has no `grants`.
+   */
+  revokeGrants(userId: string): Promise<string[]>
 }
 
 const json = (body: unknown, status = 200, headers?: HeadersInit): Response => {
@@ -892,5 +898,11 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
   }) as RouteHandler
 
   handler.matches = (pathname) => pathname === manifestPath || pathname.startsWith(`${basePath}/`)
+  handler.revokeGrants = async (userId) => {
+    if (!gate) throw new Error("Route SDK: revokeGrants needs delegation grants: pass `grants` to createRouteHandler.")
+    const ids = await gate.revokeAll(userId)
+    for (const grantId of ids) events.publish({ type: "grant.revoked", grantId, userId })
+    return ids
+  }
   return handler
 }

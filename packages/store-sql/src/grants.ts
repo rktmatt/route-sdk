@@ -7,6 +7,11 @@ export interface PostgresGrantStoreOptions {
   prefix?: string
   /** Run `migrate()` before the first query. Defaults to true. */
   migrate?: boolean
+  /**
+   * How long a grant is kept after it expires or is revoked, for history that names it. Defaults to 30 days.
+   * Expired tickets are dropped at once.
+   */
+  retainEndedGrantsMs?: number
 }
 
 interface GrantRow {
@@ -53,6 +58,7 @@ const fromTicket = (row: TicketRow): StoredTicket => ({
 export function createPostgresGrantStore(sql: Sql, options: PostgresGrantStoreOptions = {}): GrantStore {
   const prefix = options.prefix ?? "route_sdk_"
   const tables = tablesFor(prefix)
+  const retainSeconds = (options.retainEndedGrantsMs ?? 30 * 24 * 60 * 60 * 1000) / 1000
   let migrated: Promise<void> | undefined
   const ready = () => {
     if (options.migrate === false) return Promise.resolve()
@@ -60,11 +66,20 @@ export function createPostgresGrantStore(sql: Sql, options: PostgresGrantStoreOp
     return migrated
   }
 
+  /** Drop expired tickets, and grants that ended more than the retention ago. Cheap: both use an index. */
+  const purge = async () => {
+    await sql`delete from ${sql(tables.tickets)} where expires_at <= now()`
+    await sql`
+      delete from ${sql(tables.grants)}
+      where least(expires_at, coalesce(revoked_at, expires_at)) <= now() - make_interval(secs => ${retainSeconds})`
+  }
+
   return {
     grantContract: GRANT_STORE_CONTRACT,
 
     async createGrant(grant) {
       await ready()
+      await purge()
       await sql`
         insert into ${sql(tables.grants)}
           (token_hash, id, user_id, session_id, binding, agent, scopes, created_at, expires_at, revoked_at)
@@ -99,10 +114,18 @@ export function createPostgresGrantStore(sql: Sql, options: PostgresGrantStoreOp
       return rows.length > 0
     },
 
+    async revokeAll(userId, at) {
+      await ready()
+      const rows = await sql<{ id: string }[]>`
+        update ${sql(tables.grants)} set revoked_at = ${at}
+        where user_id = ${userId} and revoked_at is null and expires_at > ${at}
+        returning id`
+      return rows.map((row) => row.id)
+    },
+
     async createTicket(ticket) {
       await ready()
-      // Expired tickets are never taken: clear them as new ones arrive.
-      await sql`delete from ${sql(tables.tickets)} where expires_at <= now() - interval '1 hour'`
+      await purge()
       await sql`
         insert into ${sql(tables.tickets)} (hash, session_id, capability, expires_at)
         values (${ticket.hash}, ${ticket.sessionId}, ${ticket.capability}, ${ticket.expiresAt})`

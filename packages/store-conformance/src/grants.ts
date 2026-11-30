@@ -9,7 +9,8 @@ export interface GrantConformanceOptions {
 }
 
 const HOUR = 60 * 60 * 1000
-const T0 = Date.parse("2026-06-01T00:00:00.000Z")
+// Now, to the second: stores may purge what ended long ago by their own clock, so fixtures must be current.
+const T0 = Math.floor(Date.now() / 1000) * 1000
 const at = (ms: number) => new Date(T0 + ms).toISOString()
 
 /**
@@ -99,6 +100,26 @@ export function runGrantStoreConformance(name: string, options: GrantConformance
           expect(await store.revokeGrant(created.id, created.userId, at(2))).toBe(true)
           expect((await store.grantByToken(created.tokenHash))?.revokedAt).toBe(at(1))
           expect(await store.revokeGrant(unique("grant"), created.userId, at(1))).toBe(false)
+        }))
+
+      it("revokes all of a user's active grants at once, and says which", () =>
+        withStore(async (store) => {
+          const userId = unique("user")
+          const session = grant({ userId })
+          const outside = grant({ userId, binding: "user" })
+          const already = grant({ userId })
+          const expired = grant({ userId, expiresAt: at(HOUR) })
+          const someoneElse = grant()
+          for (const created of [session, outside, already, expired, someoneElse]) await store.createGrant(created)
+          await store.revokeGrant(already.id, userId, at(1))
+
+          const revoked = await store.revokeAll(userId, at(2 * HOUR))
+          expect(revoked.toSorted()).toEqual([session.id, outside.id].toSorted())
+          expect(await store.activeGrants(userId, at(2 * HOUR))).toEqual([])
+          expect((await store.grantByToken(session.tokenHash))?.revokedAt).toBe(at(2 * HOUR))
+          expect((await store.grantByToken(already.tokenHash))?.revokedAt).toBe(at(1))
+          expect(await store.activeGrants(someoneElse.userId, at(2 * HOUR))).toHaveLength(1)
+          expect(await store.revokeAll(userId, at(3 * HOUR))).toEqual([])
         }))
     })
 

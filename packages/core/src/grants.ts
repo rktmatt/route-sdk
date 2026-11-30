@@ -6,7 +6,8 @@ export const TICKET_HEADER = "route-ticket"
 export const GRANT_CAPABILITY = "route.grant"
 
 /** Version of the `GrantStore` contract. A breaking change to the interface increments it. */
-export const GRANT_STORE_CONTRACT = 1
+/** Version of the `GrantStore` contract. 2: `revokeAll` (review 7.5). */
+export const GRANT_STORE_CONTRACT = 2
 
 /**
  * What a grant is bound to. `session` (the default): the browser session that approved it, for in-page agents.
@@ -68,6 +69,11 @@ export interface GrantStore {
   activeGrants(userId: string, now: string): Promise<StoredGrant[]>
   /** Revoke one of the user's grants. False if the user has no such grant. Revoking twice keeps the first time. */
   revokeGrant(id: string, userId: string, at: string): Promise<boolean>
+  /**
+   * Revoke every grant of the user still active at `at`, in every session and binding. Returns their ids, so open
+   * streams under them can be ended.
+   */
+  revokeAll(userId: string, at: string): Promise<string[]>
   createTicket(ticket: StoredTicket): Promise<void>
   /** Read and delete in one step, so a ticket is used once across every instance. Null if unknown or expired. */
   takeTicket(hash: string, now: string): Promise<StoredTicket | null>
@@ -77,7 +83,9 @@ export interface GrantStore {
 export function assertGrantStoreContract(store: GrantStore): void {
   if (store.grantContract !== GRANT_STORE_CONTRACT) {
     throw new TypeError(
-      `This store implements GrantStore contract ${String(store.grantContract)}, but Route SDK needs ${String(GRANT_STORE_CONTRACT)}.`,
+      `This store implements GrantStore contract ${String(store.grantContract)}, but Route SDK needs ${String(GRANT_STORE_CONTRACT)}.${
+        store.grantContract === 1 ? " Contract 2 adds revokeAll(userId, at), which returns the ids it revoked." : ""
+      }`,
     )
   }
 }

@@ -1,6 +1,6 @@
 # 008 — Delegation grants
 
-Status: done · Date: 2026-11-26 · Updated: 2026-11-30 (review 4.15–4.20, 5.2, 5.7–5.9) · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
+Status: done · Date: 2026-11-26 · Updated: 2026-11-30 (review 4.15–4.20, 5.2, 5.7–5.9, 7.5, 7.6) · Plan: [003 Step 9](./003-remaining-work-plan.md#step-9--delegation-grants)
 
 001 §6 says an in-page agent inherits the person's session, and that the actor is self-declared until grants exist. A grant fixes the first: the person approves an agent once, for some capabilities and for a while. Tickets narrow the second.
 
@@ -77,11 +77,13 @@ This applies whenever grants are on, not only once a session holds a grant. The 
 
 `GrantStore` is a contract like `ExecutionStore`:
 
-- version 1;
+- version 2, which added `revokeAll(userId, at)`, returning the ids it revoked (review 7.5);
 - implementations in `store-memory` and `store-sql` (migration 2);
 - tests in `store-conformance` (`runGrantStoreConformance`).
 
-It holds grants and tickets. `takeTicket` deletes the ticket in the same step as reading it, so a ticket works once across every server instance.
+It holds grants and tickets. `takeTicket` deletes the ticket in the same step as reading it, so a ticket works once across every server instance. The bundled stores purge expired tickets, and grants 30 days after they end (`retainEndedGrantsMs`): events name agents by grant id, so an ended grant stays a while (review 7.6).
+
+`handle.revokeGrants(userId)` (Nuxt: `revokeRouteGrants(event, userId)`) revokes all of a user's grants through `revokeAll` and publishes `grant.revoked` for each, so their streams end at once.
 
 ```ts
 createRouteHandler({ capabilities, context, store, grants: { store: grantStore } })

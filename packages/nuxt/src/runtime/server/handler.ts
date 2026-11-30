@@ -48,4 +48,12 @@ const handler: EventHandler = defineEventHandler(async (event) => {
   if (response) return sendWebResponse(event, response)
 })
 
+/**
+ * Revoke every active grant of the user, such as after a password change: live queries and workflow streams under
+ * them end at once. Returns the revoked ids. Auto-imported in the server.
+ */
+export function revokeRouteGrants(event: H3Event, userId: string): Promise<string[]> {
+  return handlerFor(useRuntimeConfig(event).app.baseURL).revokeGrants(userId)
+}
+
 export default handler

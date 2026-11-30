@@ -50,7 +50,8 @@ function setup(setupOptions: { principal?: GrantOptions["principal"] } = {}) {
   let signedIn = true
   const session = { userId: "u1", sessionId: "s1" }
   const store = createMemoryStore()
-  const grants = createMemoryGrantStore()
+  // The store purges by its own clock: give it the test's.
+  const grants = createMemoryGrantStore({ now: () => new Date(clock) })
   const handler = createRouteHandler({
     capabilities: [changePassword, rename, exportData, profile],
     context: () => ({ principal: signedIn ? { authenticated: true, ...session } : { authenticated: false }, ctx: {} }),
@@ -97,6 +98,7 @@ function setup(setupOptions: { principal?: GrantOptions["principal"] } = {}) {
   const asAgent = (token: string) => ({ actor: "agent", headers: { "route-grant": token } })
 
   return {
+    handler,
     request,
     ticket,
     approve,
@@ -406,6 +408,33 @@ describe("user-bound grants", () => {
     const { approve, act, asAgent } = setup({ principal: () => ({ authenticated: true, userId: "u2" }) })
     const { token } = await approve(["account.*"], undefined, "user")
     expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(token)))).code).toBe("grant_invalid")
+  })
+})
+
+describe("revoking all of a user's grants", () => {
+  it("revokes every active grant, in every binding, and ends their streams at once", async () => {
+    const { handler, approve, act, request, asAgent } = setup({
+      principal: (grant) => ({ authenticated: true, userId: grant.userId }),
+    })
+    const inPage = await approve(["*"])
+    const outside = await approve(["account.*"], undefined, "user")
+    const id = (await act("account.change-password", { next: "b" }, asAgent(inPage.token))).headers.get(
+      WORKFLOW_HEADER,
+    )!
+    const stream = await request(`/workflows/${id}/events`, asAgent(inPage.token))
+
+    const revoked = await handler.revokeGrants("u1")
+
+    expect(revoked.toSorted()).toEqual([inPage.grant.id, outside.grant.id].toSorted())
+    expect(await stream.text()).toContain("grant_invalid")
+    expect((await errorOf(await act("account.rename", { name: "Ada" }, asAgent(outside.token)))).code).toBe(
+      "grant_invalid",
+    )
+    expect(await handler.revokeGrants("u1")).toEqual([])
+  })
+
+  it("needs grants", async () => {
+    await expect(createRouteHandler({ capabilities: [] }).revokeGrants("u1")).rejects.toThrow(/grants/)
   })
 })
 

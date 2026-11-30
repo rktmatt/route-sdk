@@ -65,6 +65,37 @@ describe.skipIf(!url)("on Postgres (ROUTE_SDK_POSTGRES_URL)", () => {
       hang?.()
     })
 
+    it("purges grants ended more than the retention ago, and expired tickets", async () => {
+      const store = createPostgresGrantStore(sql)
+      const day = 24 * 3_600_000
+      const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+      const grant = (expiresAt: string) => {
+        const id = workflow().replace("wf_", "grant_")
+        return {
+          id,
+          userId: "u_purge",
+          sessionId: "s1",
+          agent: { name: "Agent" },
+          scopes: ["*"],
+          createdAt: ago(60 * day),
+          expiresAt,
+          tokenHash: `hash_${id}`,
+        }
+      }
+      const old = grant(ago(40 * day))
+      const recent = grant(ago(10 * day))
+      await store.createGrant(old)
+      await store.createGrant(recent)
+      const ticket = { hash: `t_${workflow()}`, sessionId: "s1", capability: "a.b", expiresAt: ago(1000) }
+      await store.createTicket(ticket)
+      await store.createGrant(grant(new Date(Date.now() + day).toISOString()))
+
+      expect(await store.grantByToken(old.tokenHash)).toBeNull()
+      expect(await store.grantByToken(recent.tokenHash)).not.toBeNull()
+      const [left] = await sql`select 1 from route_sdk_tickets where hash = ${ticket.hash}`
+      expect(left).toBeUndefined()
+    })
+
     it("tells a subscriber when its subscription can't start", async () => {
       const broken = postgres("postgres://nobody@127.0.0.1:1/none", { connect_timeout: 1, onnotice: () => {} })
       const store = createPostgresStore(broken, { migrate: false })

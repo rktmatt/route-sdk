@@ -191,7 +191,10 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       webmcp: options.webmcp,
     }
     addPlugin(resolver.resolve("./runtime/plugin"))
-    addServerImports([{ name: "defineRouteContext", from: resolver.resolve("./runtime/server/context") }])
+    addServerImports([
+      { name: "defineRouteContext", from: resolver.resolve("./runtime/server/context") },
+      { name: "revokeRouteGrants", from: resolver.resolve("./runtime/server/handler") },
+    ])
     addImports([
       { name: "useSurface", from: "@route-sdk/vue" },
       { name: "useCapability", from: "@route-sdk/vue" },

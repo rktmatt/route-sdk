@@ -5,19 +5,44 @@ export interface MemoryGrantStore extends GrantStore {
   clear(): void
 }
 
+export interface MemoryGrantStoreOptions {
+  /**
+   * How long a grant is kept after it expires or is revoked, for history that names it. Defaults to 30 days.
+   * Expired tickets are dropped at once.
+   */
+  retainEndedGrantsMs?: number
+  /** Clock for the purge. Defaults to the system clock. */
+  now?: () => Date
+}
+
+const DAY = 24 * 60 * 60 * 1000
+
 /**
  * A `GrantStore` in this process's memory. For development and tests: grants are lost on restart, and not
- * shared between server instances.
+ * shared between server instances. Ended grants and expired tickets are purged as new ones arrive.
  */
-export function createMemoryGrantStore(): MemoryGrantStore {
+export function createMemoryGrantStore(options: MemoryGrantStoreOptions = {}): MemoryGrantStore {
   const grants = new Map<string, StoredGrant>()
   const tickets = new Map<string, StoredTicket>()
+  const retain = options.retainEndedGrantsMs ?? 30 * DAY
+  const clock = options.now ?? (() => new Date())
   const byId = (id: string) => [...grants.values()].find((grant) => grant.id === id)
+
+  /** Drop expired tickets, and grants that ended more than `retain` ago. */
+  const purge = () => {
+    const at = clock().getTime()
+    for (const [hash, ticket] of tickets) if (Date.parse(ticket.expiresAt) <= at) tickets.delete(hash)
+    for (const [hash, grant] of grants) {
+      const ended = Math.min(Date.parse(grant.expiresAt), grant.revokedAt ? Date.parse(grant.revokedAt) : Infinity)
+      if (ended + retain <= at) grants.delete(hash)
+    }
+  }
 
   return {
     grantContract: GRANT_STORE_CONTRACT,
 
     async createGrant(grant) {
+      purge()
       grants.set(grant.tokenHash, structuredClone(grant))
     },
 
@@ -41,7 +66,19 @@ export function createMemoryGrantStore(): MemoryGrantStore {
       return true
     },
 
+    async revokeAll(userId, at) {
+      const when = Date.parse(at)
+      const revoked: string[] = []
+      for (const grant of grants.values()) {
+        if (grant.userId !== userId || grant.revokedAt || Date.parse(grant.expiresAt) <= when) continue
+        grant.revokedAt = at
+        revoked.push(grant.id)
+      }
+      return revoked
+    },
+
     async createTicket(ticket) {
+      purge()
       tickets.set(ticket.hash, structuredClone(ticket))
     },
 

@@ -1,6 +1,6 @@
 import { createEvent } from "@route-sdk/core"
-import { expect, it, vi } from "vitest"
-import { createMemoryStore } from "../src/index.ts"
+import { describe, expect, it, vi } from "vitest"
+import { createMemoryGrantStore, createMemoryStore } from "../src/index.ts"
 
 const draft = (workflowId: string) => createEvent({ workflowId, type: "workflow.started", actor: { kind: "system" } })
 
@@ -40,4 +40,58 @@ it("keeps delivering to other subscribers when one throws", async () => {
 
 it("marks itself as holding simulation data only", () => {
   expect(createMemoryStore().simulation).toBe(true)
+})
+
+describe("grant purge", () => {
+  it("drops expired tickets, and grants ended more than the retention ago", async () => {
+    let clock = Date.parse("2026-06-01T00:00:00.000Z")
+    const iso = (ms: number) => new Date(clock + ms).toISOString()
+    const store = createMemoryGrantStore({ retainEndedGrantsMs: 24 * 3_600_000, now: () => new Date(clock) })
+    const grant = (id: string, expiresIn: number) => ({
+      id,
+      userId: "u1",
+      sessionId: "s1",
+      agent: { name: "Agent" },
+      scopes: ["*"],
+      createdAt: iso(0),
+      expiresAt: iso(expiresIn),
+      tokenHash: `hash_${id}`,
+    })
+    await store.createGrant(grant("old", 3_600_000))
+    await store.createGrant(grant("revoked", 30 * 24 * 3_600_000))
+    await store.revokeGrant("revoked", "u1", iso(0))
+    await store.createGrant(grant("current", 30 * 24 * 3_600_000))
+    await store.createTicket({ hash: "t1", sessionId: "s1", capability: "a.b", expiresAt: iso(60_000) })
+
+    clock += 2 * 24 * 3_600_000
+    await store.createTicket({ hash: "t2", sessionId: "s1", capability: "a.b", expiresAt: iso(60_000) })
+
+    expect(await store.grantByToken("hash_old")).toBeNull()
+    expect(await store.grantByToken("hash_revoked")).toBeNull()
+    expect(await store.grantByToken("hash_current")).not.toBeNull()
+    expect(await store.takeTicket("t1", iso(-120_000))).toBeNull()
+    expect(await store.takeTicket("t2", iso(0))).not.toBeNull()
+  })
+
+  it("keeps an ended grant within the retention, for history that names it", async () => {
+    const clock = Date.parse("2026-06-01T00:00:00.000Z")
+    const store = createMemoryGrantStore({ now: () => new Date(clock + 10 * 24 * 3_600_000) })
+    await store.createGrant({
+      id: "g",
+      userId: "u1",
+      sessionId: "s1",
+      agent: { name: "Agent" },
+      scopes: ["*"],
+      createdAt: new Date(clock).toISOString(),
+      expiresAt: new Date(clock + 3_600_000).toISOString(),
+      tokenHash: "hash_g",
+    })
+    await store.createTicket({
+      hash: "t",
+      sessionId: "s1",
+      capability: "a.b",
+      expiresAt: new Date(clock).toISOString(),
+    })
+    expect(await store.grantByToken("hash_g")).not.toBeNull()
+  })
 })

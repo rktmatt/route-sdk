@@ -98,6 +98,9 @@ const MIGRATIONS: readonly string[] = [
   `
   alter table {p}events add column redacted_output jsonb;
   `,
+  `
+  create index {p}grants_ended on {p}grants ((least(expires_at, coalesce(revoked_at, expires_at))));
+  `,
 ]
 
 /** The schema version this package writes. */

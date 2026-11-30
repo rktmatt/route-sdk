@@ -82,6 +82,8 @@ export interface GrantGate {
   mint(request: Request, principal: Principal, body: unknown): Promise<[number, unknown]>
   list(principal: Principal): Promise<[number, unknown]>
   revoke(principal: Principal, id: string): Promise<[number, unknown]>
+  /** Revoke every active grant of the user. Returns their ids. */
+  revokeAll(userId: string): Promise<string[]>
 }
 
 /** Grant and ticket checks for one handler (docs/design/008). */
@@ -272,5 +274,7 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
     return (await store.activeGrants(userId, now().toISOString())).some((grant) => grant.id === grantId)
   }
 
-  return { admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke, isActive }
+  const revokeAll = (userId: string) => store.revokeAll(userId, now().toISOString())
+
+  return { admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke, revokeAll, isActive }
 }
