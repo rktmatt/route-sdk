@@ -118,6 +118,14 @@ function stripOutput(
   return { kept: { value: kept }, ...(removed.length ? { removed } : {}) }
 }
 
+/**
+ * The output with what `outputPolicy.secret` names removed: the whole output for `true`, or for listed keys on an
+ * output that isn't an object (`undefined` then). Anything kept past the call, such as a cached reply, goes through it.
+ */
+export function withoutSecretOutput(capability: Capability, output: unknown): unknown {
+  return stripOutput(capability, output).kept?.value
+}
+
 /** Value shapes of well-known credentials, for a development warning (review log 0.16). */
 const SECRET_VALUES: readonly [string, RegExp][] = [
   ["a Stripe secret key", /\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{10,}/],

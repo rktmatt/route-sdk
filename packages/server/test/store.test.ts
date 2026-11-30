@@ -185,3 +185,64 @@ describe("recording actions", () => {
     )
   })
 })
+
+describe("what a call leaves in history", () => {
+  it("keeps only the validated input", async () => {
+    const { act, store } = setup()
+    const response = await act({ capability: "account.rename", input: { name: "Ada", junk: "x".repeat(10_000) } })
+    const [requested] = await history(store, response.headers.get(WORKFLOW_HEADER)!)
+    expect(requested?.data?.input).toEqual({ name: "Ada" })
+  })
+
+  it("keeps a refusal, never the input that was sent", async () => {
+    const { act, store } = setup()
+    const response = await act({ capability: "account.rename", input: { name: 42, junk: "x".repeat(10_000) } })
+    expect(response.status).toBe(422)
+    const events = await history(store, response.headers.get(WORKFLOW_HEADER)!)
+    expect(events.map((e) => [e.type, e.data])).toEqual([
+      ["action.failed", { error: { code: "invalid_input", message: "Input failed validation." } }],
+    ])
+  })
+})
+
+describe("idempotency keys", () => {
+  const createToken = defineAction({
+    id: "account.create-token",
+    description: "Create an API token.",
+    input: z.object({}),
+    outputPolicy: { secret: ["token"] },
+    owner: "shared",
+    permission: () => true,
+    handler: () => ({ id: `tok_${++tokens}`, token: "tk-9f2c" }),
+  })
+  let tokens = 0
+
+  const handlerFor = (principal: { authenticated: boolean; userId?: string; sessionId?: string }) => {
+    const handler = createRouteHandler({ capabilities: [rename, createToken], context: () => ({ principal, ctx: {} }) })
+    return async (capability: string, idempotencyKey: string) =>
+      (await handler(
+        new Request(`${ORIGIN}/_route/act`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "route-actor": "user", origin: ORIGIN },
+          body: JSON.stringify({ capability, input: {}, idempotencyKey }),
+        }),
+      ))!.json()
+  }
+
+  it("replay a call once, but never its secret output", async () => {
+    const call = handlerFor({ authenticated: true, userId: "u1" })
+    const first = await call("account.create-token", "k1")
+    const again = await call("account.create-token", "k1")
+    expect(first.output).toEqual({ id: "tok_1", token: "tk-9f2c" })
+    expect(again.output).toEqual({ id: "tok_1" })
+    expect(tokens).toBe(1)
+  })
+
+  it("aren't shared between callers who aren't signed in", async () => {
+    tokens = 0
+    const anonymous = handlerFor({ authenticated: false })
+    await anonymous("account.create-token", "k1")
+    await anonymous("account.create-token", "k1")
+    expect(tokens).toBe(2)
+  })
+})

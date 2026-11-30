@@ -4,8 +4,10 @@ import {
   authorize,
   buildManifest,
   createEvent,
+  hasSecretOutput,
   isProduction,
   isWorkflow,
+  withoutSecretOutput,
   DEFAULT_BASE_PATH,
   MANIFEST_PATH,
   RouteError,
@@ -107,15 +109,23 @@ class IdempotencyCache {
 
   run(
     key: string,
-    capability: string,
+    capability: Capability,
     fn: () => Promise<[number, ActResponse]>,
   ): Promise<[number, ActResponse]> | "conflict" {
     const now = Date.now()
     const hit = this.entries.get(key)
-    if (hit && hit.expires > now) return hit.capability === capability ? hit.response : "conflict"
+    if (hit && hit.expires > now) return hit.capability === capability.id ? hit.response : "conflict"
 
     const response = fn()
-    this.entries.set(key, { capability, expires: now + this.ttlMs, response })
+    // Kept for replays without its secret output: the first reply has it, a replay never does.
+    const kept = hasSecretOutput(capability)
+      ? response.then(([status, body]): [number, ActResponse] =>
+          body.status === "ok"
+            ? [status, { ...body, output: withoutSecretOutput(capability, body.output) ?? null }]
+            : [status, body],
+        )
+      : response
+    this.entries.set(key, { capability: capability.id, expires: now + this.ttlMs, response: kept })
     // Never cache server errors, so the caller can retry with the same key.
     void response.then(
       ([status]) => {
@@ -336,9 +346,18 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     input: unknown,
   ): Promise<[number, ActResponse]> {
     const admitted = await admit(capability, principal, input)
-    if (Array.isArray(admitted)) return admitted
+    return Array.isArray(admitted) ? admitted : runHandler(capability, principal, ctx, admitted.value)
+  }
+
+  /** Run an admitted call's handler on its validated input. Never throws. */
+  async function runHandler(
+    capability: Capability,
+    principal: Principal,
+    ctx: Context,
+    value: unknown,
+  ): Promise<[number, ActResponse]> {
     try {
-      const output = await capability.handler(admitted.value, { principal, ctx })
+      const output = await capability.handler(value, { principal, ctx })
       return [200, { status: "ok", output: output ?? null }]
     } catch (error) {
       if (error instanceof RouteError) {
@@ -569,14 +588,33 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     }
 
     const record = async (): Promise<[number, ActResponse]> => {
-      if (recording && engine && isWorkflow(capability)) {
-        const admitted = await admit(capability, principal, body.input)
-        // Refused or handed off: recorded below like any action.
-        if (!Array.isArray(admitted)) {
-          const result = await engine.start(recording.workflowId, capability, principal, ctx, admitted.value)
-          if (result[1].status === "ok") publishCompleted(capability, principal)
-          return result
+      // Checked and validated before anything is recorded: history keeps validated input only.
+      const admitted = await admit(capability, principal, body.input)
+      if (recording && engine && isWorkflow(capability) && !Array.isArray(admitted)) {
+        const result = await engine.start(recording.workflowId, capability, principal, ctx, admitted.value)
+        if (result[1].status === "ok") publishCompleted(capability, principal)
+        return result
+      }
+
+      if (Array.isArray(admitted) && admitted[1].status === "error") {
+        // Refused or invalid: nothing ran. History keeps the refusal, never what was sent.
+        if (recording) {
+          try {
+            await recording.store.append(recording.workflowId, [
+              createEvent({
+                workflowId: recording.workflowId,
+                type: "action.failed",
+                actor: recording.actor,
+                capability,
+                data: { error: { code: admitted[1].error.code, message: admitted[1].error.message } },
+                ...recording.key("outcome"),
+              }),
+            ])
+          } catch (error) {
+            options.onError?.(error, capability)
+          }
         }
+        return admitted
       }
 
       const handingBack =
@@ -592,7 +630,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
               type: "action.requested",
               actor: recording.actor,
               capability,
-              data: { input: body.input ?? {} },
+              // A handoff isn't validated: what the agent proposed, which the person reviews.
+              data: { input: Array.isArray(admitted) ? (body.input ?? {}) : admitted.value },
               ...recording.key("requested"),
             }),
           ])
@@ -603,7 +642,7 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
         }
       }
 
-      const result = await evaluate(capability, principal, ctx, body.input)
+      const result = Array.isArray(admitted) ? admitted : await runHandler(capability, principal, ctx, admitted.value)
       const [, response] = result
       if (recording && engine && response.status === "handoff") {
         return [202, await engine.openHandoff(recording.workflowId, capability, response.reason)]
@@ -648,8 +687,15 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
           "idempotencyKey must be a non-empty string of at most 200 characters.",
         )
       }
-      const scope = `${principal.userId ?? "anonymous"}:${actor}:${key}`
-      const pending = idempotency.run(scope, capability.id, execute)
+      // Whose key: the user, or for someone not signed in their session. An agent's replies are its grant's, so a
+      // revoked grant gets nothing back. Without either, no replay: anonymous callers would share keys.
+      const owner = principal.userId ?? (principal.sessionId ? `session:${principal.sessionId}` : undefined)
+      if (!owner) {
+        const [status, response] = await execute()
+        return json(response, status, headers)
+      }
+      const scope = `${owner}:${actor}:${principal.grant?.id ?? ""}:${key}`
+      const pending = idempotency.run(scope, capability, execute)
       if (pending === "conflict") {
         return fail(409, "idempotency_conflict", "This idempotency key was already used for another capability.")
       }
