@@ -219,6 +219,59 @@ Every call goes through three checks: may this person do it, may an agent do it 
 
 ::u-page-section
 #title
+Your agents become your testers
+
+#description
+An app that describes itself to agents can be tested by agents. Every journey goes through the handler, the permissions, the handoffs and the redaction your users' agents will meet.
+
+#features
+  :::u-page-feature
+  ---
+  icon: i-lucide-flask-conical
+  ---
+  #title
+  Journeys in code
+
+  #description
+  A simulated agent and a simulated person run each scenario through your real handler, in milliseconds. Matchers prove that what the person typed never reached the agent.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-rotate-ccw
+  ---
+  #title
+  Replays at each release
+
+  #description
+  Every workflow records what the agent and the person did. Replay it against new code and see what changed.
+  :::
+
+  :::u-page-feature
+  ---
+  icon: i-lucide-scroll-text
+  ---
+  #title
+  Testing manuals, run by agents
+
+  #description
+  Next: journeys written in plain language, where agents play both the person and their assistant through your real UI, at every release, over fake data only.
+  :::
+
+#links
+  :::u-button
+  ---
+  color: neutral
+  variant: outline
+  to: /docs/concepts/testing-with-agents
+  trailing-icon: i-lucide-arrow-right
+  ---
+  Testing with agents
+  :::
+::
+
+::u-page-section
+#title
 Fits the stack you have
 
 #description
