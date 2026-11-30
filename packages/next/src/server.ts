@@ -9,6 +9,8 @@ export interface NextRouteHandlers {
   GET: RequestHandler
   /** Export from the route files as `POST`. */
   POST: RequestHandler
+  /** Export from the `_route` route file as `DELETE`: revoking a grant uses it (review 9.3). */
+  DELETE: RequestHandler
   /**
    * For `proxy.ts` (`middleware.ts` before Next 16): answers Route SDK paths, and returns `undefined`
    * for every other request so Next carries on.
@@ -29,7 +31,8 @@ const notFound = (): Response =>
  * re-export `GET`/`POST` from two route files:
  *
  * - `app/.well-known/agent-capabilities.json/route.ts`
- * - `app/%5Froute/[...path]/route.ts` (`%5F` is `_`: Next treats folders starting with `_` as private)
+ * - `app/%5Froute/[...path]/route.ts`, with `DELETE` too (`%5F` is `_`: Next treats folders starting with `_` as
+ *   private)
  *
  * or call `proxy` from `proxy.ts`, with a literal `matcher` (Next reads it statically):
  * `["/.well-known/agent-capabilities.json", "/_route/:path*"]`.
@@ -40,6 +43,7 @@ export function createRouteHandlers<Context = unknown>(options: RouteHandlerOpti
   return {
     GET: handle,
     POST: handle,
+    DELETE: handle,
     handler,
     async proxy(request) {
       if (!handler.matches(new URL(request.url).pathname)) return undefined
