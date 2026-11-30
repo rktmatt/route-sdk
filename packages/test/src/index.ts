@@ -15,6 +15,7 @@ import { installMatchers } from "./matchers.ts"
 export {
   createRouteHarness,
   readAll,
+  RouteTestError,
   simulateUser,
   type CallInput,
   type RouteHarness,

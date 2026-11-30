@@ -178,6 +178,20 @@ describe("grants", () => {
     expect(done).toMatchObject({ status: "ok", output: { sessionsRevoked: 3 } })
   })
 
+  it("resumes through the workflow stream, so the grant's scope applies (review 8.6)", async () => {
+    const harness = createRouteHarness({ capabilities, ctx, grants: true })
+    const { agent } = harness
+    const user = simulateUser(harness)
+    const { workflowId: own = "" } = await agent.act({ capability: "account.recover" })
+    expect(await agent.resume({ workflowId: own })).toMatchObject({ status: "waiting" })
+
+    // The person's own workflow, which the agent's grant (account.recover) doesn't cover.
+    const { workflowId: theirs = "" } = await user.act({ capability: "account.rename", input: { name: "Lin" } })
+    expect(theirs).not.toBe("")
+    await expect(agent.resume({ workflowId: theirs })).rejects.toMatchObject({ code: "grant_scope" })
+    await expect(agent.resume({ workflowId: "nope" })).rejects.toMatchObject({ code: "unknown_workflow" })
+  })
+
   it("returns grant_denied when the person refuses", async () => {
     const harness = createRouteHarness({ capabilities, ctx, grants: true, connect: () => null })
     expect(await harness.agent.act({ capability: "account.rename", input: { name: "Lin" } })).toMatchObject({

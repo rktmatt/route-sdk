@@ -81,7 +81,10 @@ export interface TestAgent {
   discover(query?: string): Promise<DiscoverEntry[]>
   act(call: CallInput): Promise<TestResponse>
   query(call: Omit<CallInput, "workflowId" | "idempotencyKey">): Promise<TestResponse>
-  /** The workflow as the agent may see it: its agent projection, folded. */
+  /**
+   * The workflow as the agent may see it, read through the server's workflow stream up to its `ready`: the
+   * workflow must be the person's, and a grant must cover it. A refusal rejects with a `RouteTestError`.
+   */
   resume(input: { workflowId: string }): Promise<WorkflowState & { events: ProjectedEvent[] }>
   /** Ask the simulated person for a grant now, instead of on the first refused call. */
   connect(input: { scopes: string[]; ttlMs?: number }): Promise<GrantView | null>
@@ -125,6 +128,53 @@ export interface RouteHarness {
     path: string,
     init?: { method?: string; actor?: ActorKind; headers?: HeadersInit; body?: unknown },
   ): Promise<Response>
+}
+
+/** A refusal from the server, where the harness has no response to return it in: `code` is `error.code`. */
+export class RouteTestError extends Error {
+  readonly code: string
+  readonly status: number
+  constructor(status: number, code: string, message: string) {
+    super(`${code}: ${message}`)
+    this.name = "RouteTestError"
+    this.code = code
+    this.status = status
+  }
+}
+
+/** The events of a workflow stream up to `ready`, then the stream is cancelled. */
+async function readUntilReady(response: Response, workflowId: string): Promise<ProjectedEvent[]> {
+  const reader = (response.body ?? new ReadableStream<Uint8Array>()).getReader()
+  const decoder = new TextDecoder()
+  const events: ProjectedEvent[] = []
+  let buffer = ""
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error(`The stream of workflow "${workflowId}" ended before it was ready.`)
+      buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n")
+      let end: number
+      while ((end = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        let type = "message"
+        const data: string[] = []
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) type = line.slice(6).trim()
+          else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""))
+        }
+        if (type === "ready") return events
+        if (type === "event") events.push(JSON.parse(data.join("\n")) as ProjectedEvent)
+        if (type === "error") {
+          const body = JSON.parse(data.join("\n")) as ActResponse
+          const error = body.status === "error" ? body.error : { code: "stream_error", message: data.join("\n") }
+          throw new RouteTestError(200, error.code, error.message)
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
 }
 
 /** What `simulateUser` guards: each harness's store and person. */
@@ -333,7 +383,16 @@ export function createRouteHarness<Context = unknown>(options: RouteHarnessOptio
     act: (call) => agentCall(`${base}/act`, { ...call, input: call.input ?? {} }, call.capability),
     query: (call) => agentCall(`${base}/query`, { ...call, input: call.input ?? {} }, call.capability),
     async resume({ workflowId }) {
-      const events = await readAll(store, workflowId, "agent")
+      const response = await request(`${base}/workflows/${encodeURIComponent(workflowId)}/events?after=0`, {
+        actor: "agent",
+        headers: { accept: "text/event-stream", ...(held ? { [GRANT_HEADER]: held.token } : {}) },
+      })
+      if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+        const body = (await response.json().catch(() => ({}))) as { error?: { code: string; message: string } }
+        const error = body.error ?? { code: "bad_response", message: `HTTP ${response.status}` }
+        throw new RouteTestError(response.status, error.code, error.message)
+      }
+      const events = await readUntilReady(response, workflowId)
       const fold = createWorkflowFold(workflowId)
       for (const event of events) fold.apply(event)
       return { ...fold.state, events }
