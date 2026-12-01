@@ -3,10 +3,9 @@ name: release
 # On main, opens a "Version packages" pull request that applies the pending changesets (.changeset/). Merging it
 # publishes the new versions to npm and tags them.
 #
-# Publishing authenticates with npm trusted publishing (OIDC, no stored token) once each package on npmjs.com trusts
-# this repository and workflow (package → Settings → Trusted publishing: rktmatt/route-sdk, release.yml). A package
-# must exist before it can trust a workflow, so the first release uses the NPM_TOKEN secret, which can be deleted
-# afterwards.
+# Publishing authenticates with npm trusted publishing (OIDC, no stored token): each package on npmjs.com trusts this
+# repository and workflow (package → Settings → Trusted publishing: rktmatt/route-sdk, release.yml), to publish only.
+# A new package must exist before it can trust a workflow: publish its first version by hand, then add it there.
 on:
   push:
     branches: [main]
@@ -44,5 +43,3 @@ jobs:
           commit: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
