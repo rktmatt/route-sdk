@@ -5,6 +5,12 @@ const agent = useRouteAgent()
 const { start } = useAgentActivity()
 onMounted(() => start(agent, { dev: false }))
 
+useSeoMeta({
+  title: "Live demo",
+  description:
+    "A fake account app wired with Route SDK. Point an agent at it and watch it discover capabilities, call them, and hand off to you.",
+})
+
 const links = [
   { label: "Home", to: "/demo", icon: "i-lucide-house" },
   { label: "Profile", to: "/settings/profile", icon: "i-lucide-user" },

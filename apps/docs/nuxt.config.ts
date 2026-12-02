@@ -42,6 +42,14 @@ export default defineNuxtConfig({
   llms: {
     domain: process.env.NUXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   },
+  sitemap: {
+    // Docus lists content pages only; the demo home is a regular page.
+    urls: ["/demo"],
+  },
+  routeRules: {
+    // The demo's settings pages are a fake account: keep them out of search results and the sitemap.
+    "/settings/**": { robots: false },
+  },
   routeSdk: {
     exposeOnWindow: true,
   },

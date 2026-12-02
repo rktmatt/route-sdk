@@ -1,6 +1,6 @@
 ---
 seo:
-  title: Route SDK
+  title: Websites built for people and their agents
   description: Websites built for people and their agents. Capabilities agents call instead of clicking, handoffs that keep people in charge, and secrets that never leave the page.
 ---
 
