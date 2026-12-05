@@ -1,4 +1,5 @@
 import type { ResolvedContext, RouteHandlerOptions } from "@route-sdk/server"
+import { createMemoryGrantStore } from "@route-sdk/store-memory"
 import { capabilities } from "./capabilities.ts"
 import { accountFor, type DemoContext } from "./store.ts"
 
@@ -30,13 +31,26 @@ export function newSessionCookie(secure = false): { session: string; cookie: str
 export function resolveContext(request: Request): ResolvedContext<DemoContext> {
   const session = readSession(request.headers.get("cookie"))
   return {
-    principal: { authenticated: true, userId: session ? `demo-${session.slice(0, 8)}` : "demo-anonymous" },
+    principal: {
+      authenticated: true,
+      userId: session ? `demo-${session.slice(0, 8)}` : "demo-anonymous",
+      // Delegation grants are bound to it: a new session ends them.
+      ...(session ? { sessionId: session } : {}),
+    },
     ctx: { account: accountFor(session) },
   }
 }
 
-/** Options for any Route SDK server adapter. */
-export const routeOptions: RouteHandlerOptions<DemoContext> = { capabilities, context: resolveContext }
+/**
+ * Options for any Route SDK server adapter. Delegation grants are on: the agent asks once, the person approves which
+ * capabilities and for how long, and a forged `Route-Actor: user` header can't skip a handoff. Demo only: grants live
+ * in memory. A real app uses `createPostgresGrantStore` from `@route-sdk/store-sql`.
+ */
+export const routeOptions: RouteHandlerOptions<DemoContext> = {
+  capabilities,
+  context: resolveContext,
+  grants: { store: createMemoryGrantStore(), defaultTtlMs: 60 * 60 * 1000 },
+}
 
 export const timezones: { value: string; label: string }[] = [
   { value: "Europe/Paris", label: "Paris" },

@@ -86,12 +86,11 @@ The home page has no links to settings. An agent with the [`route-sdk` skill](sk
 
 This is a proof of concept. Known gaps, in order of importance:
 
-- **The caller declares who it is.** The server takes the `Route-Actor` header at its word. An agent that calls `fetch` itself with `route-actor: user` skips every handoff and runs user-owned actions. The permission check and the same-origin check still apply. Phase 1 therefore stops honest agents from making mistakes, not hostile ones. Delegation grants (docs/design/001 §5) are the planned fix.
+- **Hostile code in the page can still act as the person.** Without delegation grants ([docs/design/008](docs/design/008-delegation-grants.md)), the server takes the `Route-Actor` header at its word, so an in-page agent that sends `route-actor: user` itself skips every handoff. With `NODE_ENV=production`, the handler refuses to start that way while an action needs the person, unless you pass `grants: false`. With grants on, as in every example, an agent call needs a grant the person approved, and a person's call to a user-owned or `confirm` action needs a one-time ticket, so a forged header is refused. Code that runs in the page and imitates the app's client can still ask for a ticket, though. Guard the actions that matter most with a step outside the page, such as a passkey or a re-entered password.
 - **An agent with raw page access can read the page.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly. The guarantee covers what the framework hands an agent, not what it can scrape.
-- **Memory store only.** Handoffs and workflows are recorded in an execution store, but the only store so far keeps them in memory, so they are lost on restart.
 - **Embedded surfaces are untested.** Page and modal surfaces work end to end. Embedded ones use the same opener path but have no example.
-- **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so the self-declared actor caveat above applies to it too.
-- **The example's account is fake.** One in-memory user, every visitor signed in as them, and a password change that checks nothing.
+- **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so it relies on grants as above: without them, the self-declared actor caveat applies to it too.
+- **The example's account is fake.** Each visitor gets their own in-memory user from a cookie, grants live in memory, and the password change checks nothing.
 
 ## License
 
