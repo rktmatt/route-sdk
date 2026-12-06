@@ -60,7 +60,7 @@ This applies whenever grants are on, not only once a session holds a grant. The 
 **What this does and doesn't stop.**
 
 - It stops an agent from skipping a handoff by setting a header. Agents through the bridge or WebMCP can't get a ticket: those APIs never ask for one.
-- It does not stop code that runs in the page and imitates the client. Such code can ask for a ticket, as it can drive the surface. That limit is stated in the security docs. Against hostile page code, the app needs a step outside the page, such as a passkey or a re-entered password.
+- It does not stop code that runs in the page and imitates the client. Such code can ask for a ticket, as it can drive the surface. That limit is stated in the README's security model and the documentation site's security page. Against hostile page code, the app needs a step outside the page, such as a passkey or a re-entered password.
 
 ## Endpoints
 

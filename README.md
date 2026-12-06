@@ -4,7 +4,7 @@ Make websites natively operable by humans and AI agents: expose business capabil
 
 Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an independent project, not affiliated with Vercel.
 
-> Status: proof of concept. Phase 1 works end to end in the Nuxt example; APIs will change. Read [POC limitations](#poc-limitations) before relying on it.
+> Status: proof of concept. Phase 1 works end to end in the Nuxt example; APIs will change. Read the [security model](#security-model) and [POC limitations](#poc-limitations) before relying on it.
 
 ## Packages
 
@@ -82,14 +82,35 @@ The home page has no links to settings. An agent with the [`route-sdk` skill](sk
 | "Change my password"                     | `act("account.change-password")` hands off (`user-owned`): the form opens and is highlighted for the user; the agent can't fill or submit it.                                                                 |
 | "I think my password leaked"             | `act("account.recover")` runs a workflow: it reads the profile, then hands the password change to the user in a modal. When they submit, the workflow finishes and records how many sessions were signed out. |
 
+## Security model
+
+Route SDK limits what an agent can do on the person's behalf, and hands the steps that are theirs back to them. It is not your authentication or authorization: the app still signs people in, and its `permission` rules still decide what each person may do.
+
+What it enforces, with delegation grants on ([docs/design/008](docs/design/008-delegation-grants.md)):
+
+- An agent call needs a grant the person approved, limited to some capabilities and an expiry (8 hours by default, at most 30 days). The person can revoke it at any time.
+- An agent gets the grant's scopes intersected with the person's own permissions. A grant never adds a permission.
+- A person's call to a user-owned or `confirm` action needs a one-time ticket, so an agent that sends `route-actor: user` itself is refused.
+- Secret fields never reach the event store, handoff drafts, or UI snapshots. Tokens and tickets are stored only as SHA-256 hashes.
+
+Grants are off until you pass `grants`. Without them, the server takes the `Route-Actor` header at its word, so an in-page agent can claim to be the person and skip every handoff. With `NODE_ENV=production`, the handler refuses to start that way while an action needs the person, unless you pass `grants: false`. Every example turns grants on.
+
+What it does not guarantee:
+
+- **Agent names are labels, not identities.** Nothing in a request proves which agent sent it. In the page, the name is what the agent says, unless your app sets `agentName`. For an agent outside the page, it is what the person typed.
+- **Code in the page can act as the person.** An extension or injected script can imitate the client: ask for a ticket, approve a grant, drive a handoff. Guard the actions that matter most with a step outside the page, such as a passkey or a re-entered password.
+- **Raw page access bypasses redaction.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly.
+- **Grant tokens are bearer tokens.** An in-page grant's token is kept in `localStorage`, but it only works with the session that approved it: a script that can read it can already act as the person. A user-bound grant, for an agent outside the page such as over MCP ([docs/design/011](docs/design/011-mcp-adapter.md)), has no session: whoever holds its token acts as the agent, within its scopes, until it expires or is revoked, even after the person signs out. Keep such grants short.
+
+Route SDK is not a boundary against hostile code running in your origin. It makes the structured, supervised path the easiest one for the agents that people already bring to websites. See [Security and limitations](https://route-sdk.js.org/docs/project/security) on the documentation site.
+
 ## POC limitations
 
-This is a proof of concept. Known gaps, in order of importance:
+This is a proof of concept. Besides the security limits above, known gaps:
 
-- **Hostile code in the page can still act as the person.** Without delegation grants ([docs/design/008](docs/design/008-delegation-grants.md)), the server takes the `Route-Actor` header at its word, so an in-page agent that sends `route-actor: user` itself skips every handoff. With `NODE_ENV=production`, the handler refuses to start that way while an action needs the person, unless you pass `grants: false`. With grants on, as in every example, an agent call needs a grant the person approved, and a person's call to a user-owned or `confirm` action needs a one-time ticket, so a forged header is refused. Code that runs in the page and imitates the app's client can still ask for a ticket, though. Guard the actions that matter most with a step outside the page, such as a passkey or a re-entered password.
-- **An agent with raw page access can read the page.** UI SDK redacts secret fields in what the bridge returns, but a script or extension with DOM access can read the inputs directly. The guarantee covers what the framework hands an agent, not what it can scrape.
 - **Embedded surfaces are untested.** Page and modal surfaces work end to end. Embedded ones use the same opener path but have no example.
-- **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so it relies on grants as above: without them, the self-declared actor caveat applies to it too.
+- **WebMCP is opt-in and untested in a real WebMCP browser.** With `webmcp` on, and where the browser has `document.modelContext`, each available capability registers as a WebMCP tool, beside `route_open` and UI SDK's tools. WebMCP gives no agent identity, so it relies on grants as above.
+- **Adapters other than Nuxt are less tested.** `@route-sdk/nuxt` is the one exercised properly so far. The other framework adapters have an example app each, and far less use.
 - **The example's account is fake.** Each visitor gets their own in-memory user from a cookie, grants live in memory, and the password change checks nothing.
 
 ## License
