@@ -392,12 +392,33 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     }
   }
 
-  /** After a grant refusal: ask the person for a grant that covers `capability`. */
-  async function grantFor(capability: string, refusal: ActResponse): Promise<boolean> {
-    if (refusal.status !== "error") return false
-    if (refusal.error.grant) ttl = refusal.error.grant
+  /**
+   * Whether to ask for a grant before an agent's call: the manifest says grants are on, and the grant held doesn't
+   * cover this listed capability. Asking first saves a refused request, and its error in the console.
+   */
+  async function grantFirst(capability: string): Promise<boolean> {
+    let known: Manifest
+    try {
+      known = await manifest()
+    } catch {
+      return false
+    }
+    if (!known.grants || !known.capabilities.some((c) => c.id === capability)) return false
+    ttl = known.grants
+    const grant = heldGrant()
+    if (grant && Date.parse(grant.grant.expiresAt) <= Date.now()) setHeld(undefined)
+    const current = heldGrant()
+    return !current || !scopeMatches(current.grant.scopes, capability)
+  }
+
+  /** Ask the person for a grant that covers `capability`: up front, or after the server refused one. */
+  async function grantFor(capability: string, refusal?: ActResponse): Promise<boolean> {
+    if (refusal && refusal.status !== "error") return false
     const before = heldGrant()?.grant.scopes ?? []
-    if (refusal.error.code === "grant_invalid") setHeld(undefined)
+    if (refusal?.status === "error") {
+      if (refusal.error.grant) ttl = refusal.error.grant
+      if (refusal.error.code === "grant_invalid") setHeld(undefined)
+    }
     // Another call may already be asking: wait for it, and ask again only if it didn't cover this one.
     if (connecting) {
       const granted = await connecting.catch(() => null)
@@ -562,7 +583,10 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     // A person's call an agent couldn't make needs a ticket: taken up front when the manifest says so, else on the
     // server's `ticket_required` (a shared action whose permission refuses agents), once.
     const early = actor === "user" && (await expectsTicket(capability)) ? await takeTicket(capability) : undefined
-    let body = await send(actor === "agent" ? agentHeaders() : early ? { [TICKET_HEADER]: early } : {})
+    let body =
+      actor === "agent" && (await grantFirst(capability)) && !(await grantFor(capability))
+        ? GRANT_DENIED
+        : await send(actor === "agent" ? agentHeaders() : early ? { [TICKET_HEADER]: early } : {})
     if (actor === "user" && errorCode(body) === "ticket_required") {
       const ticket = await takeTicket(capability)
       if (ticket) body = await send({ [TICKET_HEADER]: ticket })

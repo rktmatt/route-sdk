@@ -21,7 +21,7 @@ describe("agent.act on a capability", () => {
     const result = await agent.act({ capability: "cart.add-item", input: { sku: "a" }, idempotencyKey: "k" })
 
     expect(result).toEqual({ status: "ok", output: { added: true } })
-    const init = fetch.mock.calls[0]![1]!
+    const init = fetch.mock.calls.find(([url]) => url === "/_route/act")![1]!
     expect(new Headers(init.headers).get("route-actor")).toBe("agent")
     expect(JSON.parse(String(init.body))).toEqual({
       capability: "cart.add-item",
@@ -107,7 +107,7 @@ describe("agent.act on a capability", () => {
 
     await agent.act({ capability: "cart.add-item", signal })
 
-    expect(fetch.mock.calls[0]![1]!.signal).toBe(signal)
+    expect(fetch.mock.calls.find(([url]) => url === "/_route/act")![1]!.signal).toBe(signal)
   })
 
   it("reports an aborted call as aborted", async () => {

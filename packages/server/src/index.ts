@@ -190,7 +190,6 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     if (missing) console.warn(`Route SDK: not a simulation, although \`simulation\` is on: ${missing}.`)
     else manifest.simulation = true
   }
-  const manifestBody = JSON.stringify(manifest)
   const byId = new Map<string, Capability>()
   for (const capability of capabilities) {
     const current = byId.get(capability.id)
@@ -209,6 +208,8 @@ export function createRouteHandler<Context = unknown>(options: RouteHandlerOptio
     )
   }
   const gate: GrantGate | undefined = options.grants ? createGrantGate(options.grants, byId) : undefined
+  if (gate) manifest.grants = { ...gate.ttl }
+  const manifestBody = JSON.stringify(manifest)
   const events = options.events ?? createMemoryEventBus()
   const store = options.store
   if (store) assertStoreContract(store)

@@ -78,6 +78,40 @@ afterEach(() => {
 })
 
 describe("an agent without a grant", () => {
+  it("is asked for before its first call when the manifest says grants are on, so no request is refused", async () => {
+    const connect = vi.fn<GrantPrompt>(async (request) => ({
+      scopes: request.scopes.map((s) => s.scope),
+      ttlMs: 3_600_000,
+    }))
+    const { runtime, fetch } = setup(connect)
+
+    const result = await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+
+    expect(result).toEqual({ status: "ok", output: { name: "Ada" } })
+    expect(connect).toHaveBeenCalledOnce()
+    const statuses = await Promise.all(fetch.mock.results.map(async (r) => (await r.value).status))
+    expect(statuses.every((status) => status < 400)).toBe(true)
+    const manifest = await (await fetch("/.well-known/agent-capabilities.json")).json()
+    expect(manifest.grants).toEqual({ defaultTtlMs: 8 * 3_600_000, maxTtlMs: 30 * 24 * 3_600_000 })
+  })
+
+  it("is asked for again up front when the held grant doesn't cover the next capability", async () => {
+    const connect = vi.fn<GrantPrompt>(async (request) => ({
+      scopes: request.scopes.map((s) => s.scope),
+      ttlMs: 3_600_000,
+    }))
+    const { runtime, fetch } = setup(connect)
+
+    await runtime.agent.act({ capability: "account.rename", input: { name: "Ada" } })
+    const result = await runtime.agent.act({ capability: "billing.export", input: {} })
+
+    expect(result).toEqual({ status: "ok", output: { rows: 2 } })
+    expect(connect).toHaveBeenCalledTimes(2)
+    expect(connect.mock.calls[1]![0].scopes.map((s) => s.scope)).toEqual(["account.rename", "billing.export"])
+    const statuses = await Promise.all(fetch.mock.results.map(async (r) => (await r.value).status))
+    expect(statuses.every((status) => status < 400)).toBe(true)
+  })
+
   it("asks the person for the capability it called, then retries with the grant", async () => {
     const connect = vi.fn<GrantPrompt>(async (request) => ({
       scopes: request.scopes.map((s) => s.scope),

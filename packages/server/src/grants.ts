@@ -66,6 +66,8 @@ function grantOnly(stored: StoredGrant): Grant {
 const TICKET_TTL_MS = 2 * 60 * 1000
 
 export interface GrantGate {
+  /** The expiries the app allows. */
+  ttl: { defaultTtlMs: number; maxTtlMs: number }
   /** An agent's call: the principal with its grant, or the refusal. Without `capability`, any valid grant will do. */
   admitAgent(request: Request, principal: Principal, capability?: string): Promise<{ principal: Principal } | Refusal>
   /**
@@ -277,5 +279,5 @@ export function createGrantGate(options: GrantOptions, capabilities: Map<string,
 
   const revokeAll = (userId: string) => store.revokeAll(userId, now().toISOString())
 
-  return { admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke, revokeAll, isActive }
+  return { ttl, admitAgent, scopesOf, needsTicket, takeTicket, issueTicket, mint, list, revoke, revokeAll, isActive }
 }

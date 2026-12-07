@@ -97,6 +97,7 @@ In Nuxt, `server/route-grants.ts` default-exports the grant store, or `{ store, 
 
 - The agent object gains `connect({ name?, scopes, ttlMs? })` and `disconnect()`.
   - `act` and `query` handle the grant codes themselves. On `grant_required` or `grant_invalid`, they connect with the capability's id as the scope. On `grant_scope`, they connect again with the scopes held so far plus this capability. If the person approves, the call is retried once. If not, the call returns `grant_denied`.
+  - When the manifest says grants are on (`grants: { defaultTtlMs, maxTtlMs }`, added 2026-12-07), they ask before calling instead, for a listed capability the held grant doesn't cover, so the first call isn't refused with a 401 or 403 in the console. The refusal path stays for unlisted capabilities and grants the server no longer knows.
 - `connect` opens the connect surface. The default is a `<dialog>` the client draws itself, inside `data-agent-confirm`, so UI SDK steps can't press it.
   - The dialog shows the agent's name and each scope with the capabilities it matches. The person can untick scopes.
   - It offers expiries up to the maximum, with the default preselected, and Approve and Deny buttons.

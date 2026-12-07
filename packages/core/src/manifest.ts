@@ -52,6 +52,11 @@ export interface Manifest {
    * play the person: answer the approval dialog and fill the person's forms, through the page as a person would.
    */
   simulation?: true
+  /**
+   * Delegation grants are on (docs/design/008): an agent's call needs a grant the person approved. The expiries the
+   * app allows, so a client can ask for a grant before its first call instead of after a refusal.
+   */
+  grants?: { defaultTtlMs: number; maxTtlMs: number }
 }
 
 function inputJsonSchema(schema: unknown): Record<string, unknown> | null {
