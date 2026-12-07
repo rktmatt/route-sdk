@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/hono",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Hono middleware for Route SDK.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

@@ -1,5 +1,11 @@
 # route-sdk
 
+## 0.1.2
+
+### Patch Changes
+
+- @route-sdk/cli@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes
