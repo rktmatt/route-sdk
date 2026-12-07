@@ -12,3 +12,4 @@ next-env.d.ts
 .svelte-kit
 examples/svelte-account/build
 *.tsbuildinfo
+.claude/settings.local.json
