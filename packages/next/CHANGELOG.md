@@ -1,5 +1,14 @@
 # @route-sdk/next
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [ecbf443]
+  - @route-sdk/client@0.1.2
+  - @route-sdk/react@0.1.2
+  - @route-sdk/server@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

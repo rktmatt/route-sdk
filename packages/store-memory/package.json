@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/store-memory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "In-memory ExecutionStore for development and tests.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

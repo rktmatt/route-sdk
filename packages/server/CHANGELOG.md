@@ -1,5 +1,11 @@
 # @route-sdk/server
 
+## 0.1.2
+
+### Patch Changes
+
+- @route-sdk/core@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

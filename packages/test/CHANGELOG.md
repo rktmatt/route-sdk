@@ -1,5 +1,13 @@
 # @route-sdk/test
 
+## 0.1.2
+
+### Patch Changes
+
+- @route-sdk/core@0.1.2
+  - @route-sdk/server@0.1.2
+  - @route-sdk/store-memory@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

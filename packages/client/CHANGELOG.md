@@ -1,5 +1,12 @@
 # @route-sdk/client
 
+## 0.1.2
+
+### Patch Changes
+
+- ecbf443: Tested against UI SDK 0.1.0-beta.24, which is now the minimum for the `@ui-sdk/*` peer dependencies.
+- @route-sdk/core@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes
