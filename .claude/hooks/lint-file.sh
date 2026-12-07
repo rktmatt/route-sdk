@@ -10,6 +10,11 @@ cd "$root" || exit 0
 case "$file" in
   "" | */node_modules/* | */dist/* | */.nuxt/* | */.output/*) exit 0 ;;
 esac
+# Only this repository's files: scratch files elsewhere aren't held to its lint rules.
+case "$file" in
+  "$root"/*) ;;
+  /*) exit 0 ;;
+esac
 [ -f "$file" ] || exit 0
 
 bin="$root/node_modules/.bin"

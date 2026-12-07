@@ -232,6 +232,11 @@ export interface RouteRuntime {
     input: unknown,
     options?: { actor?: ActorKind | undefined; idempotencyKey?: string; signal?: AbortSignal },
   ): Promise<ActResponse>
+  /**
+   * Count calls with no actor as the agent's until the returned function is called, as during an agent's
+   * `act({ steps })`. For agent tools that run app code for an agent, such as Nuxt's WebMCP tools.
+   */
+  agentScope(): () => void
   /** Subscribe to a live query as anyone, including the user. Keep it in app code, like `call`. */
   live(capability: string, input: unknown, options: { actor: ActorKind }): LiveQuery
   registerSurface(id: string, openers: SurfaceOpeners): () => void
@@ -969,10 +974,24 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
 
   /** How many agent `act({ steps })` calls are running. A call with no actor during one is the agent's. */
   let agentSteps = 0
+  /** How many agent scopes are open: an agent tool's own code runs, so a call with no actor is the agent's. */
+  let agentScopes = 0
+
+  function agentScope(): () => void {
+    agentScopes++
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        agentScopes--
+      }
+    }
+  }
   const warnedInferred = new Set<string>()
 
   function inferActor(capability: string): ActorKind {
-    if (agentSteps === 0) return "user"
+    if (agentSteps === 0) return agentScopes > 0 ? "agent" : "user"
+    // A press the agent's steps made: the app's handler should have passed the press's source.
     if (!warnedInferred.has(capability)) {
       warnedInferred.add(capability)
       console.warn(
@@ -1197,6 +1216,7 @@ export function createRouteRuntime(options: RouteRuntimeOptions = {}): RouteRunt
     webmcp,
     manifest,
     call,
+    agentScope,
     live,
     grants,
     takeDraft(capability) {

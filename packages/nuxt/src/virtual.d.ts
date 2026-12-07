@@ -42,5 +42,9 @@ declare module "#route-sdk/grants" {
 
 declare module "#imports" {
   import type { H3Event } from "h3"
+  import type { Ref } from "vue"
   export function useRuntimeConfig(event?: H3Event): { app: { baseURL: string } }
+  export { inject, watch } from "vue"
+  /** Nuxt's, auto-imported with `experimental.webmcp` on. */
+  export function useAgentActivity(): { activities: Readonly<Ref<readonly unknown[]>> }
 }

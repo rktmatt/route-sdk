@@ -25,6 +25,10 @@
       "types": "./dist/runtime/plugin.d.ts",
       "default": "./dist/runtime/plugin.js"
     },
+    "./runtime/agent-tools": {
+      "types": "./dist/runtime/agent-tools.d.ts",
+      "default": "./dist/runtime/agent-tools.js"
+    },
     "./runtime/server/handler": {
       "types": "./dist/runtime/server/handler.d.ts",
       "default": "./dist/runtime/server/handler.js"

@@ -411,6 +411,23 @@ describe("actor of a call without a source", () => {
     warn.mockRestore()
   })
 
+  it("is the agent's inside an agent scope, without a warning, until it is released", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const fetch = fakeFetch({ "/_route/act": () => ({ status: "ok", output: null }) })
+    const runtime = createRouteRuntime({ fetch, ui: fakeUi(() => []) })
+
+    // An agent tool's own code, such as a Nuxt WebMCP tool, calls the capability as the app would.
+    const release = runtime.agentScope()
+    await runtime.call("action", "account.delete", {})
+    release()
+    release()
+    await runtime.call("action", "account.delete", {})
+
+    expect(actorsSent(fetch)).toEqual(["agent", "user"])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it("follows the source when one is given", () => {
     expect(actorFromSource("agent")).toBe("agent")
     expect(actorFromSource("mouse")).toBe("user")

@@ -249,6 +249,10 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       webmcp: options.webmcp,
     }
     addPlugin(resolver.resolve("./runtime/plugin"))
+    // Nuxt's agent tools run app code for an agent: count their capability calls as the agent's.
+    if (nuxt.options.experimental.webmcp) {
+      addPlugin({ src: resolver.resolve("./runtime/agent-tools"), mode: "client" })
+    }
     addServerImports([
       { name: "defineRouteContext", from: resolver.resolve("./runtime/server/context") },
       { name: "revokeRouteGrants", from: resolver.resolve("./runtime/server/handler") },
