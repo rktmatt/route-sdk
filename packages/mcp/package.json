@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for Route SDK capabilities, for agents outside the page that hold a delegation grant.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",
