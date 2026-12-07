@@ -18,7 +18,7 @@ await routeSdk.act({ capability: "account.change-password" })
 // → handoff. The form opens for the person; the agent can't fill or submit it.
 ```
 
-Try it in the [live demo](https://route-sdk.js.org/demo), or call `window.routeSdk.discover()` from its console.
+Try it in the [live demo](https://route-sdk.js.org/demo), or call `window.routeSdk.discover()` from its console. Read the [documentation](https://route-sdk.js.org/docs/getting-started/introduction), or [add it to your app](#get-started).
 
 ## Why not just an API, or MCP?
 
@@ -39,6 +39,37 @@ Agents don't discover Route SDK on their own yet. Today it works best where the 
 3. **Agents outside the page, over MCP.** [`@route-sdk/mcp`](packages/mcp) serves the same capabilities to MCP clients (Claude Desktop, Claude Code, Cursor) with a grant the person creates in your app. No browser needed. A handoff returns a link for the person to open, and the agent follows the workflow with `route_resume`.
 
 Next, with no setup at all: once browsers ship [WebMCP](https://webmachinelearning.github.io/webmcp/), their built-in agent finds the capabilities by itself. Route SDK already registers them (`webmcp: true`), but that is untested in a real WebMCP browser.
+
+## Get started
+
+With Nuxt:
+
+```sh
+pnpm add @route-sdk/nuxt @route-sdk/core @ui-sdk/vue @ui-sdk/core zod
+```
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({ modules: ["@route-sdk/nuxt"], routeSdk: { exposeOnWindow: true } })
+```
+
+```ts
+// server/capabilities/update-profile.ts
+import { defineAction } from "@route-sdk/core"
+import { z } from "zod"
+
+export default defineAction({
+  id: "account.update-profile",
+  description: "Change the signed-in user's display name or timezone.",
+  input: z.object({ name: z.string().min(1).max(60).optional(), timezone: z.string().optional() }),
+  owner: "shared", // an agent may do it for the person, in one call
+  permission: ({ principal }) => principal.authenticated,
+  surfaces: [{ id: "profile-form", kind: "page", href: "/settings/profile" }],
+  handler: (input, { principal }) => users.update(principal.userId!, input), // your existing code
+})
+```
+
+Then tell it who is signed in, and mark the form with `data-surface="profile-form"`. The [installation guide](https://route-sdk.js.org/docs/getting-started/installation) covers these steps for Nuxt, Next.js, SvelteKit, React, Vue, Solid and plain web components.
 
 ## Packages
 
