@@ -34,7 +34,7 @@ The same definitions are also served over HTTP, as an MCP server, and as WebMCP 
 
 Agents don't discover Route SDK on their own yet. Today it works best where the agent is set up for it:
 
-1. **Your own in-app assistant.** You build the agent, so it gets your capabilities directly as its tools: no discovery, no skill, and its name is set by your app. Handoffs open next to the chat: the agent prepares, the person confirms.
+1. **Your own in-app assistant.** You build the agent, so it gets your capabilities directly as its tools: no discovery, no skill, and its name is set by your app. Handoffs open next to the chat: the agent prepares, the person confirms. The [live demo](https://route-sdk.js.org/demo)'s agent panel works this way, with a scripted agent in place of a model.
 2. **Agents with a browser they can script.** Any agent that can run JavaScript in the page calls `window.routeSdk`: discover, query, act. Give it the [`route-sdk` skill](skills/route-sdk/SKILL.md) so it knows to look. Tested with Orca's built-in browser and Playwright.
 3. **Agents outside the page, over MCP.** [`@route-sdk/mcp`](packages/mcp) serves the same capabilities to MCP clients (Claude Desktop, Claude Code, Cursor) with a grant the person creates in your app. No browser needed. A handoff returns a link for the person to open, and the agent follows the workflow with `route_resume`.
 
