@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/test",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Test what agents can do in a Route SDK app: simulated users, privacy matchers and replay.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

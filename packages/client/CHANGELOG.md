@@ -1,5 +1,12 @@
 # @route-sdk/client
 
+## 0.1.3
+
+### Patch Changes
+
+- 7c072ea: With Nuxt's experimental WebMCP on, a capability that one of Nuxt's agent tools calls without a source now runs as the agent, with the agent's grant and handoffs. Before, it ran as the person, so a tool wrapping a `confirm` action could complete it. New `runtime.agentScope()` for other integrations that run app code for an agent.
+- @route-sdk/core@0.1.3
+
 ## 0.1.2
 
 ### Patch Changes
