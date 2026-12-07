@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/core",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Capability primitives, policy types and manifest builder.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/web",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Framework-free Route SDK: a <route-surface> custom element and plain helpers, for web components and vanilla pages.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

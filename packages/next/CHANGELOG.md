@@ -1,5 +1,14 @@
 # @route-sdk/next
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [7c072ea]
+  - @route-sdk/client@0.1.3
+  - @route-sdk/react@0.1.3
+  - @route-sdk/server@0.1.3
+
 ## 0.1.2
 
 ### Patch Changes
