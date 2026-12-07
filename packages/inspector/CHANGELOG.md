@@ -1,5 +1,13 @@
 # @route-sdk/inspector
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [fc524db]
+  - @route-sdk/core@0.1.1
+  - @route-sdk/server@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

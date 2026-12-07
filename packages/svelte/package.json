@@ -1,6 +1,6 @@
 {
   "name": "@route-sdk/svelte",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Svelte 5 helpers for registering capability surfaces, and a SvelteKit handle.",
   "homepage": "https://route-sdk.js.org",
   "bugs": "https://github.com/rktmatt/route-sdk/issues",

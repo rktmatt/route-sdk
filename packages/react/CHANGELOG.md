@@ -1,5 +1,12 @@
 # @route-sdk/react
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [fc524db]
+  - @route-sdk/client@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes
