@@ -208,8 +208,8 @@ const kind: Record<string, string> = {
       <ol class="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-sm">
         <li v-if="!transcript.length" class="text-muted">
           Pick a request. The simulated agent works only through <code>window.routeSdk</code>, like a real in-page
-          agent. You approve it once per capability, for the time you choose: an app can ask for wider scopes or
-          replace the dialog.
+          agent. You approve it once per capability, for the time you choose: an app can ask for wider scopes or replace
+          the dialog.
         </li>
         <li v-for="turn in transcript" :key="turn.id" class="space-y-1.5">
           <p v-if="turn.prompt" class="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-1.5 text-inverted">
