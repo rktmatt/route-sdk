@@ -1,7 +1,7 @@
 ---
 seo:
   title: Websites built for people and their agents
-  description: Websites built for people and their agents. Capabilities agents call instead of clicking, handoffs that keep people in charge, and secrets that never leave the page.
+  description: Websites built for people and their agents. Capabilities agents call instead of clicking, handoffs that keep people in charge, and secret fields kept out of everything the agent receives.
 ---
 
 ::u-page-hero
@@ -179,7 +179,7 @@ Every call goes through three checks: may this person do it, may an agent do it 
     User-owned: hands off
 
     #description
-    "Change my password." The form opens for you. Its fields are secret: the agent can't read them, fill them, or see them in any event.
+    "Change my password." The form opens for you. Its fields are secret: the agent can't fill them, and their values never appear in what it receives or in any event.
     ::::
 
     ::::u-page-card

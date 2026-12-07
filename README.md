@@ -6,7 +6,43 @@ Route SDK builds on [UI SDK](https://ui-sdk.dev) (Vercel Labs). It is an indepen
 
 > Status: proof of concept. Phase 1 works end to end in the Nuxt example; APIs will change. Read the [security model](#security-model) and [POC limitations](#poc-limitations) before relying on it.
 
+```ts
+// What an agent does on a site that uses Route SDK
+await routeSdk.discover("password")
+// → account.change-password: the person's alone, handed off
+
+await routeSdk.act({ capability: "account.update-profile", input: { name: "Ada" } })
+// → ok. One call, no page, no clicking.
+
+await routeSdk.act({ capability: "account.change-password" })
+// → handoff. The form opens for the person; the agent can't fill or submit it.
+```
+
+Try it in the [live demo](https://route-sdk.js.org/demo), or call `window.routeSdk.discover()` from its console.
+
+## Why not just an API, or MCP?
+
+An API or MCP server tells an agent what it can call. Route SDK starts from the same kind of definition (a name, a schema, a permission) and adds what an agent acting for a person in your app also needs:
+
+- **An owner.** Some steps are the person's alone (a password, a payment), some need their confirmation. The agent gets a handoff instead of a refusal or a silent success.
+- **A surface.** Each capability points at the screen that presents it, so a handoff opens the right form, pre-filled with the agent's draft where that is allowed.
+- **The person's session.** In the page, the agent acts within the person's own sign-in and permissions, under a grant they approved, and every call is recorded.
+
+The same definitions are also served over HTTP, as an MCP server, and as WebMCP tools.
+
+## Ways agents use it today
+
+Agents don't discover Route SDK on their own yet. Today it works best where the agent is set up for it:
+
+1. **Your own in-app assistant.** You build the agent, so it gets your capabilities directly as its tools: no discovery, no skill, and its name is set by your app. Handoffs open next to the chat: the agent prepares, the person confirms.
+2. **Agents with a browser they can script.** Any agent that can run JavaScript in the page calls `window.routeSdk`: discover, query, act. Give it the [`route-sdk` skill](skills/route-sdk/SKILL.md) so it knows to look. Tested with Orca's built-in browser and Playwright.
+3. **Agents outside the page, over MCP.** [`@route-sdk/mcp`](packages/mcp) serves the same capabilities to MCP clients (Claude Desktop, Claude Code, Cursor) with a grant the person creates in your app. No browser needed. A handoff returns a link for the person to open, and the agent follows the workflow with `route_resume`.
+
+Next, with no setup at all: once browsers ship [WebMCP](https://webmachinelearning.github.io/webmcp/), their built-in agent finds the capabilities by itself. Route SDK already registers them (`webmcp: true`), but that is untested in a real WebMCP browser.
+
 ## Packages
+
+The core is framework-agnostic. Each framework adapter is a thin binding over it (50 to 250 lines), and `@route-sdk/nuxt` is the reference one.
 
 | Package                        | Purpose                                                            |
 | ------------------------------ | ------------------------------------------------------------------ |
