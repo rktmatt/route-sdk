@@ -38,12 +38,12 @@
     "@solidjs/babel-plugin": "^2.0.2",
     "@solidjs/vite-plugin": "^3.0.1",
     "@solidjs/web": "^2.0.4",
-    "@ui-sdk/core": "0.1.0-beta.16",
+    "@ui-sdk/core": "0.1.0-beta.24",
     "happy-dom": "^21.0.4",
     "solid-js": "^2.0.4"
   },
   "peerDependencies": {
-    "@ui-sdk/solid": "^0.1.0-beta.16",
+    "@ui-sdk/solid": "^0.1.0-beta.24",
     "solid-js": "^2.0.0"
   },
   "peerDependenciesMeta": {

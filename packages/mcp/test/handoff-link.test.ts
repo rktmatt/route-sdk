@@ -33,7 +33,7 @@ it("continues the agent's workflow when the person finishes from the handoff lin
       Object.defineProperty(request, "headers", { value: headers })
       return (await handler(request)) ?? new Response("not found", { status: 404 })
     },
-    ui: { snapshot: () => [], act: vi.fn(), query: vi.fn(async () => []), subscribe: () => () => {} },
+    ui: { snapshot: () => [], act: vi.fn(), query: vi.fn(async () => []), subscribe: () => () => {}, tools: [] },
     navigate: () => {},
   })
   runtime.agent.onEvent((event) => events.push(event.type))

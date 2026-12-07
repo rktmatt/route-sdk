@@ -218,11 +218,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/vue
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/vue':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(b2f8831c9b2093fed5b8a7b189ba1df1))(vue@3.5.46(typescript@7.0.2))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(b2f8831c9b2093fed5b8a7b189ba1df1))(vue@3.5.46(typescript@7.0.2))
       docus:
         specifier: ^5.15.0
         version: 5.15.0(36e7913e7398a83735b97faedea9b65c)
@@ -283,11 +283,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/next
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/react':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.16)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next:
         specifier: ^16.4.6
         version: 16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -329,11 +329,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/vue
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/vue':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(1fe4dc6ae7c03bf46c9941f41d0ac456))(vue@3.5.46(typescript@5.9.3))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(1fe4dc6ae7c03bf46c9941f41d0ac456))(vue@3.5.46(typescript@5.9.3))
       h3:
         specifier: ^1.15.0
         version: 1.15.11
@@ -384,11 +384,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/react
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/react':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.16)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -421,11 +421,11 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4(solid-js@2.0.4)
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/solid':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.16)(solid-js@2.0.4)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.24)(solid-js@2.0.4)
       solid-js:
         specifier: ^2.0.4
         version: 2.0.4
@@ -452,11 +452,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/svelte
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/svelte':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)(svelte@5.59.2(@typescript-eslint/types@8.74.0))
     devDependencies:
       '@sveltejs/adapter-node':
         specifier: ^6.0.6
@@ -489,11 +489,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/web
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/web':
-        specifier: ^0.1.0-beta.17
-        version: 0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)
     devDependencies:
       vite:
         specifier: ^8.3.8
@@ -549,8 +549,8 @@ importers:
         specifier: workspace:*
         version: link:../store-memory
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -665,8 +665,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: 0.1.0-beta.24
+        version: 0.1.0-beta.24
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -711,11 +711,11 @@ importers:
         specifier: ^4.7.0
         version: 4.7.0
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/vue':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(edb2ee391548fc3d0de82c4a61a0beec))(vue@3.5.46(typescript@7.0.2))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(edb2ee391548fc3d0de82c4a61a0beec))(vue@3.5.46(typescript@7.0.2))
       nuxt:
         specifier: ^4.7.0
         version: 4.7.0(edb2ee391548fc3d0de82c4a61a0beec)
@@ -729,8 +729,8 @@ importers:
         specifier: workspace:*
         version: link:../client
       '@ui-sdk/react':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.16)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.3
@@ -742,8 +742,8 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.1)
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -779,8 +779,8 @@ importers:
         specifier: workspace:*
         version: link:../client
       '@ui-sdk/solid':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.16)(solid-js@2.0.4)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.24)(solid-js@2.0.4)
     devDependencies:
       '@babel/core':
         specifier: ^8.1.3
@@ -795,8 +795,8 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4(solid-js@2.0.4)
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: 0.1.0-beta.24
+        version: 0.1.0-beta.24
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -849,15 +849,15 @@ importers:
         specifier: workspace:*
         version: link:../server
       '@ui-sdk/svelte':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)(svelte@5.59.2(@typescript-eslint/types@8.74.0))
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.2
         version: 7.3.2(svelte@5.59.2(@typescript-eslint/types@8.74.0))(vite@8.3.8)
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: 0.1.0-beta.24
+        version: 0.1.0-beta.24
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -891,11 +891,11 @@ importers:
         version: link:../client
     devDependencies:
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/vue':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(jiti@2.7.0)(rolldown@1.3.3))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(vue@3.5.46(typescript@7.0.2))
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(jiti@2.7.0)(rolldown@1.3.3))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(vue@3.5.46(typescript@7.0.2))
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -910,11 +910,11 @@ importers:
         version: link:../client
     devDependencies:
       '@ui-sdk/core':
-        specifier: ^0.1.0-beta.16
-        version: 0.1.0-beta.16
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24
       '@ui-sdk/web':
-        specifier: ^0.1.0-beta.17
-        version: 0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)
+        specifier: ^0.1.0-beta.24
+        version: 0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -4900,39 +4900,39 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ui-sdk/core@0.1.0-beta.16':
-    resolution: {integrity: sha512-I2GMqOviLS/lYfIj2lTqKLbae0V9uSnysK+bSdbhuw2De8zNvrLZiDTc0qzsPNiZvB/bMmUZJS5UDA5Q2Pq4Ng==}
+  '@ui-sdk/core@0.1.0-beta.24':
+    resolution: {integrity: sha512-TuWtM1As1YzkciHUqEgdNho7KbhPYa23LDHAHZTc+Yo+epnKhEYP9EHJxHJaBc0DNqzkAueF+cnNnWSebCIKTQ==}
 
-  '@ui-sdk/react@0.1.0-beta.17':
-    resolution: {integrity: sha512-oAJu+/e8woA5gboO28nm3aiO2qZbjccGc8hukCijSz3biX71AYBw8mo14HkMAZUuPlbSnzVAuNYQMaW0z8vsrw==}
+  '@ui-sdk/react@0.1.0-beta.24':
+    resolution: {integrity: sha512-6vYEgrOlZV+pj9JD4+f2WSAgLlq1ILoX6COdzfB0dawks/mnlcOUWGRVlWJd2mFVYkf5YMfMA841D6rrrCPHcA==}
     peerDependencies:
       '@types/react': '>=19.2.10'
-      '@ui-sdk/core': ^0.1.0-beta.17
+      '@ui-sdk/core': ^0.1.0-beta.24
       react: '>=19'
       react-dom: '>=19'
     peerDependenciesMeta:
       '@types/react':
         optional: true
 
-  '@ui-sdk/solid@0.1.0-beta.17':
-    resolution: {integrity: sha512-jdvIex6YOCbCCmMLXp5TzeiBUtyGZOHCE/PdF+DdL3KTJrNJTym+2jIvlJkmpvdkrY4CB6o1zz2DuGJDsdonaA==}
+  '@ui-sdk/solid@0.1.0-beta.24':
+    resolution: {integrity: sha512-vHX09309+T0dYnfc4vfmcv26n6gLIVRAl0zHqJvI31Y4QuoOv/WiClCyjrl/n3EbnH43Eabgi30FUtfGpOu5OA==}
     peerDependencies:
       '@solidjs/web': ^2.0.0
-      '@ui-sdk/core': ^0.1.0-beta.17
+      '@ui-sdk/core': ^0.1.0-beta.24
       solid-js: ^2.0.0
 
-  '@ui-sdk/svelte@0.1.0-beta.17':
-    resolution: {integrity: sha512-iqtDoSGFt3jUa/38Y2cNVm6Tbi3gtpl1FPs4+QXK5e6dkDzI8UvY68xtEADD/D8xsrZReizD9yQOsWbVZ/VLNw==}
+  '@ui-sdk/svelte@0.1.0-beta.24':
+    resolution: {integrity: sha512-VNHYO/npisyTYitb7oAkfzTXEV1NU8rbcU3am1UJRPFrcwCb8HZ1vF/i4QGHJ88QY6k935G+4tCYQoin+1yTSQ==}
     peerDependencies:
-      '@ui-sdk/core': ^0.1.0-beta.17
+      '@ui-sdk/core': ^0.1.0-beta.24
       svelte: '>=5.33'
 
-  '@ui-sdk/vue@0.1.0-beta.16':
-    resolution: {integrity: sha512-9Y4aMVrrYrYDNBgiJs1AWW1S6giJQ7wfmyEvN6fU0j3gyO5qmLQ1xLBmZmuCQv1Wt0AIL9VfGpAclW4ZF45IOA==}
+  '@ui-sdk/vue@0.1.0-beta.24':
+    resolution: {integrity: sha512-Da9sZh1ljIzIQd8IdNDeyQA9pJ37i7aB3BMUBEvSWRsU7zI6K4Nfn3RZgJL/zHhMbS66ngPLRB+k+s6dRh5qnA==}
     peerDependencies:
       '@nuxt/kit': ^4.0.0 || ^5.0.0-0
       '@nuxt/schema': ^4.0.0 || ^5.0.0-0
-      '@ui-sdk/core': ^0.1.0-beta.16
+      '@ui-sdk/core': ^0.1.0-beta.24
       nuxt: ^4.0.0 || ^5.0.0-0
       vue: '>=3.5'
     peerDependenciesMeta:
@@ -4943,10 +4943,10 @@ packages:
       nuxt:
         optional: true
 
-  '@ui-sdk/web@0.1.0-beta.17':
-    resolution: {integrity: sha512-O9mcpOGp5Jf3QdYB8ffRF1c2fXikknwi7+5SzdgyBSL5M9xzrnpEVLctcihbKu8HcHUaZgKmMepP3Gfur/TIrg==}
+  '@ui-sdk/web@0.1.0-beta.24':
+    resolution: {integrity: sha512-xP2LkmX+xFFJ/RutTKvtl5lVGIDo/EVg9Jtt2xpGakeiwk2iGJPwic2YWf8ZpTlSfQnKUvf1jeEs6gRPTuAmAA==}
     peerDependencies:
-      '@ui-sdk/core': ^0.1.0-beta.17
+      '@ui-sdk/core': ^0.1.0-beta.24
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
@@ -14080,65 +14080,65 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.16': {}
+  '@ui-sdk/core@0.1.0-beta.24': {}
 
-  '@ui-sdk/react@0.1.0-beta.17(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.16)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@ui-sdk/react@0.1.0-beta.24(@types/react@19.3.1)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.3.1
 
-  '@ui-sdk/solid@0.1.0-beta.17(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.16)(solid-js@2.0.4)':
+  '@ui-sdk/solid@0.1.0-beta.24(@solidjs/web@2.0.4(solid-js@2.0.4))(@ui-sdk/core@0.1.0-beta.24)(solid-js@2.0.4)':
     dependencies:
       '@solidjs/web': 2.0.4(solid-js@2.0.4)
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       solid-js: 2.0.4
 
-  '@ui-sdk/svelte@0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)(svelte@5.59.2(@typescript-eslint/types@8.74.0))':
+  '@ui-sdk/svelte@0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)(svelte@5.59.2(@typescript-eslint/types@8.74.0))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       svelte: 5.59.2(@typescript-eslint/types@8.74.0)
 
-  '@ui-sdk/vue@0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(b2f8831c9b2093fed5b8a7b189ba1df1))(vue@3.5.46(typescript@7.0.2))':
+  '@ui-sdk/vue@0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(b2f8831c9b2093fed5b8a7b189ba1df1))(vue@3.5.46(typescript@7.0.2))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       vue: 3.5.46(typescript@7.0.2)
     optionalDependencies:
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.2.4)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8))
       '@nuxt/schema': 4.7.0
       nuxt: 4.7.0(b2f8831c9b2093fed5b8a7b189ba1df1)
 
-  '@ui-sdk/vue@0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(1fe4dc6ae7c03bf46c9941f41d0ac456))(vue@3.5.46(typescript@5.9.3))':
+  '@ui-sdk/vue@0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(1fe4dc6ae7c03bf46c9941f41d0ac456))(vue@3.5.46(typescript@5.9.3))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       vue: 3.5.46(typescript@5.9.3)
     optionalDependencies:
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8))
       '@nuxt/schema': 4.7.0
       nuxt: 4.7.0(1fe4dc6ae7c03bf46c9941f41d0ac456)
 
-  '@ui-sdk/vue@0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(nuxt@4.7.0(edb2ee391548fc3d0de82c4a61a0beec))(vue@3.5.46(typescript@7.0.2))':
+  '@ui-sdk/vue@0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8)))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(nuxt@4.7.0(edb2ee391548fc3d0de82c4a61a0beec))(vue@3.5.46(typescript@7.0.2))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       vue: 3.5.46(typescript@7.0.2)
     optionalDependencies:
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.154.0)(rolldown@1.2.19)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.2.19)(rollup@4.68.8)(vite@8.3.8))
       '@nuxt/schema': 4.7.0
       nuxt: 4.7.0(edb2ee391548fc3d0de82c4a61a0beec)
 
-  '@ui-sdk/vue@0.1.0-beta.16(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(jiti@2.7.0)(rolldown@1.3.3))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.16)(vue@3.5.46(typescript@7.0.2))':
+  '@ui-sdk/vue@0.1.0-beta.24(@nuxt/kit@4.7.0(@nuxt/schema@4.7.0)(jiti@2.7.0)(rolldown@1.3.3))(@nuxt/schema@4.7.0)(@ui-sdk/core@0.1.0-beta.24)(vue@3.5.46(typescript@7.0.2))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
       vue: 3.5.46(typescript@7.0.2)
     optionalDependencies:
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(jiti@2.7.0)(rolldown@1.3.3)
       '@nuxt/schema': 4.7.0
 
-  '@ui-sdk/web@0.1.0-beta.17(@ui-sdk/core@0.1.0-beta.16)':
+  '@ui-sdk/web@0.1.0-beta.24(@ui-sdk/core@0.1.0-beta.24)':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.16
+      '@ui-sdk/core': 0.1.0-beta.24
 
   '@ungap/structured-clone@1.4.0': {}
 

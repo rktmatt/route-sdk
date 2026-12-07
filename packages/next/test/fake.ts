@@ -43,5 +43,6 @@ export function fakeUi(): UiAgent {
     act: vi.fn(async () => ({ ok: true, steps: [], appeared: [], values: {} })),
     query: vi.fn(async () => []),
     subscribe: vi.fn(() => () => {}),
+    tools: [],
   } as unknown as UiAgent
 }

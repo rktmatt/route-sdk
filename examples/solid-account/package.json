@@ -12,8 +12,8 @@
     "@route-sdk-examples/account": "workspace:*",
     "@route-sdk/solid": "workspace:*",
     "@solidjs/web": "^2.0.4",
-    "@ui-sdk/core": "^0.1.0-beta.16",
-    "@ui-sdk/solid": "^0.1.0-beta.16",
+    "@ui-sdk/core": "^0.1.0-beta.24",
+    "@ui-sdk/solid": "^0.1.0-beta.24",
     "solid-js": "^2.0.4"
   },
   "devDependencies": {

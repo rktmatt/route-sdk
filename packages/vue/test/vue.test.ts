@@ -25,6 +25,7 @@ const fakeUi = () => ({
   act: vi.fn(async () => ({ ok: true, steps: [], appeared: [], values: {} })),
   query: vi.fn(async () => []),
   subscribe: vi.fn(() => () => {}),
+  tools: [],
 })
 
 function mount(setup: () => void, sdk: ReturnType<typeof createRouteSdk>) {
