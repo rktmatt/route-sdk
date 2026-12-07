@@ -101,7 +101,7 @@ function save(): void {
 }
 
 /** Dev-only view of what agents do on this page, through Route SDK and UI SDK primitives. */
-export function useAgentActivity() {
+export function useAgentLog() {
   return {
     entries,
     handoffs,

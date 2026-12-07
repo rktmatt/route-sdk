@@ -4,7 +4,7 @@ import { onMounted } from "vue"
 
 const dev = import.meta.dev
 const agent = useRouteAgent()
-const { start } = useAgentActivity()
+const { start } = useAgentLog()
 onMounted(() => start(agent, { dev }))
 </script>
 

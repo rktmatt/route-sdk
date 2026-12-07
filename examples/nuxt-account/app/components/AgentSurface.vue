@@ -4,7 +4,7 @@ import { computed, ref, watch } from "vue"
 
 // A capability's surface: the element `open()` waits for, and where a handoff gets the user's attention.
 const props = defineProps<{ id: string; capability: string }>()
-const { handoffs, dismissHandoff } = useAgentActivity()
+const { handoffs, dismissHandoff } = useAgentLog()
 const root = ref<HTMLElement>()
 
 const handoff = computed(() => handoffs.get(props.capability))

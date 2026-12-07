@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 
-const { entries, settings, clear } = useAgentActivity()
+const { entries, settings, clear } = useAgentLog()
 const collapsed = ref(false)
 
 const calls = computed(() => entries.value.filter((e) => e.kind === "call").length)

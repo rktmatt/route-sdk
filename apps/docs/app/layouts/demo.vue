@@ -2,7 +2,7 @@
 import { onMounted } from "vue"
 
 const agent = useRouteAgent()
-const { start } = useAgentActivity()
+const { start } = useAgentLog()
 onMounted(() => start(agent, { dev: false }))
 
 useSeoMeta({

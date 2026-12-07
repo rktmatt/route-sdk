@@ -4,7 +4,7 @@ import { ref } from "vue"
 
 // Plays the part of an in-page agent, through the same window.routeSdk bridge a real one would use.
 const agent = useRouteAgent()
-const { entries, clear } = useAgentActivity()
+const { entries, clear } = useAgentLog()
 
 interface Turn {
   id: number

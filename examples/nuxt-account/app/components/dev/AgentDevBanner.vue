@@ -3,7 +3,7 @@ import { useRouteRuntime } from "@route-sdk/vue"
 import { onMounted, ref } from "vue"
 
 // Plain buttons, not UI SDK components: the dev chrome must not show up in the agent's snapshot.
-const { settings, setBridge, setPanel } = useAgentActivity()
+const { settings, setBridge, setPanel } = useAgentLog()
 
 // The server says so only over fake data, outside production (docs/design/013).
 const runtime = useRouteRuntime()
